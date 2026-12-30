@@ -351,7 +351,18 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\webview"
     ; llama.cpp / FFmpeg 是应用托管下载的二进制，可重新安装；配置/任务/作品/日志保留。
     RMDir /r "$INSTDIR\tools"
+    ; Windows may briefly retain an image-file handle after taskkill (e.g. child
+    ; shutdown/antivirus scanning). Retry before finishing the data-preserving uninstall.
+    StrCpy $0 0
+td_delete_app_exe:
     Delete "$INSTDIR\${APP_EXE}"
+    IfFileExists "$INSTDIR\${APP_EXE}" 0 td_delete_app_exe_done
+    IntOp $0 $0 + 1
+    IntCmp $0 20 td_delete_app_exe_done td_delete_app_exe_wait td_delete_app_exe_done
+td_delete_app_exe_wait:
+    Sleep 500
+    Goto td_delete_app_exe
+td_delete_app_exe_done:
     Delete "$INSTDIR\${PREVIOUS_APP_EXE}"
     Delete "$INSTDIR\TelaDesktop.exe.config"
     Delete "$INSTDIR\${LEGACY_EXE}"
