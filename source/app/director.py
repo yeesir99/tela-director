@@ -382,8 +382,18 @@ class DirectorStore:
 
     def load(self, project_id: str) -> dict[str, Any]:
         path = self.project_path(project_id)
+        raw = None
         with self._lock:
-            raw = read_json(path, None)
+            # Windows can briefly deny the read while a background stage is
+            # replacing project.json; retry before reporting the project as
+            # missing/corrupt (the file is still there).
+            for attempt in range(4):
+                raw = read_json(path, None)
+                if isinstance(raw, dict) and isinstance(raw.get("g0"), dict):
+                    break
+                if not path.exists() or attempt == 3:
+                    break
+                time.sleep(0.01 * (attempt + 1))
         if not isinstance(raw, dict) or not isinstance(raw.get("g0"), dict):
             raise DirectorError(f"导演项目不存在或已损坏：{project_id}", "DIRECTOR_NOT_FOUND")
         raw["llm"] = normalize_llm(raw.get("llm"))
@@ -396,7 +406,8 @@ class DirectorStore:
         data = json.dumps(project, ensure_ascii=False, indent=2)
         if len(data.encode("utf-8")) > MAX_PROJECT_BYTES:
             raise DirectorError("项目数据过大", "DIRECTOR_TOO_LARGE")
-        atomic_write_text(self.project_path(project_id), data)
+        with self._lock:
+            atomic_write_text(self.project_path(project_id), data)
         return project
 
     def create(
