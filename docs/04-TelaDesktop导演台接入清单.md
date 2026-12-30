@@ -2,6 +2,8 @@
 
 > 对象：`mailzwj/TelaDesktop` 分支 `feat/director-polish`（0.21.0，未发布，HEAD `2ada9f0` 2026-12-29）。
 > 下面全是"要改哪里、怎么改"，按优先级 P0 → P2 排。
+>
+> **落地状态（2026-12-30）**：P0-1 / P0-2 / P0-3 / P1 已全部落地到 TelaDesktop **0.21.1**（commit `a8f8da1`）；完整改动与验证见 [`06-TelaDesktop-0.21.1落地记录.md`](06-TelaDesktop-0.21.1落地记录.md)。下文保留原始接入分析作为背景。
 
 ## 现状（2026-12-30 读码）
 
@@ -14,7 +16,7 @@
 | `g0` | 只有 Ref2VA 一种模式；画幅 9:16 / 16:9；时长档；画风基底 4；段缝 3；语言；空间锚点 |
 | `docs/superpowers/specs/2026-12-28-director-workbench-design.md` | 把「h3_lint 通」列在 P2 待办 |
 
-## P0-1 · 接通 `h3_lint.py` 到 compile 确认门
+## P0-1 · 接通 `h3_lint.py` 到 compile 确认门（✅ 已落地）
 
 **目标**：compile 产出的 H3 稿在"确认/入队"前，跑一遍 `h3_lint.py`；有 FAIL 不进渲染队列。
 
@@ -32,7 +34,7 @@
 
 **验收**：`python resources/skills/forest-laoli-h3/scripts/tests/run_tests.py` 41 用例全绿；用一份现有 compile 产物跑 h3_lint，FAIL 能拦住入队。
 
-## P0-2 · 补挂 10 份未使用的 references
+## P0-2 · 补挂 10 份未使用的 references（✅ 已落地：22/22 全挂）
 
 `app/director_prompt.py` 29–33 行的读取表，按阶段补：
 
@@ -46,7 +48,9 @@
 
 **注意**：references 有字符预算（`_read_ref` 一类逻辑），加挂要确认预算和阶段 system prompt 的总长；可只摘「★」小节。
 
-## P0-3 · g0 六项锁补齐
+## P0-3 · g0 六项锁补齐（✅ 已落地：5 模式 / 3 模型档 / 空间锚点四件套硬门）
+
+> 落地实现：`normalize_g0` 强校验 T2VA / I2VA / L2VA / FL2VA / Ref2VA、H3 / H3-Highspeed / H3-Lite 及对应时长档、styleCard 01–24、M1/M2；`confirm_stage("g0")` / `shots` 增加空间锚点四件套校验；前端 G0 操作台补齐全部字段。
 
 对照 forest G0：
 
@@ -59,7 +63,7 @@
 | E 段缝 3 种 | 有 seam 3 | 对齐：尾帧锚定 / 换机位硬切 / 空镜过渡 |
 | F 空间锚点卡 | 有 anchors | 检查"未钉不许动手"是否硬门（当前 g0 是强规则） |
 
-## P1 · 台词完整性对照接进确认门
+## P1 · 台词完整性对照接进确认门（✅ 已落地：4-gram ≥0.85 通过，<0.85 阻断）
 
 - 新增一个小工具（本仓库 `scripts/dialogue_diff.py` 可直接用）：上游 `script` 层台词 ↔ compile 稿 `<d>` 台词，4-gram 覆盖率 < 0.5 → 阻断，0.5–0.85 → 警告。
 - 位置：compile 确认门，与 h3_lint 同一次跑；问题定位到具体台词行。
@@ -75,7 +79,7 @@
 | 文件 | 改动 |
 |---|---|
 | `app/director_prompt.py` | 29–33 行 references 读取表（+10 份）；预算复核 |
-| `app/director_lint.py` | 接入 h3_lint 子进程；保留语义检查 |
+| `app/director_lint.py` | 接入 h3_lint（实际用 importlib 动态加载，不依赖子进程，兼容 PyInstaller）；保留语义检查 |
 | `app/directorservice.py` | compile 确认门串联 h3_lint + dialogue_diff |
 | `web/src/pages/Director.tsx` | 失败/警告展示 H 码；g0 增补锁字段 UI |
 | `resources/skills/forest-laoli-h3/` | 保持原样，随上游更新 |

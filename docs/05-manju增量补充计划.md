@@ -2,23 +2,25 @@
 
 > forest-laoli-h3 的 README 致谢里写明：打戏与分镜方法论吸收自「漫剧老李」Short-Drama Director Suite **V7.4.26**。
 > 而 manju 现在是 **V9.5.25**——V8 / V9 新增的很多能力 forest 并没有。下面按"值不值得搬 / 怎么搬成 H3 版"排。
+>
+> **落地状态（2026-12-30）**：P1 #1 角色差异矩阵 / #2 24 影调卡 / #3 台词完整性，P2 #6 群像卡已落地到 TelaDesktop 0.21.1；#4 M0、#5 剧本层深度、#7 上下文治理、#8 总检仍为后续可选。详见 [`06-TelaDesktop-0.21.1落地记录.md`](06-TelaDesktop-0.21.1落地记录.md)。
 
 ## 优先级 P1（直接增益）
 
-### 1. 全剧角色视觉差异矩阵（防千人一面）
+### 1. 全剧角色视觉差异矩阵（防千人一面）（✅ 已落地）
 
 - 来源：manju `sd-asset-engine` Step 3 / `references/character-diversity-engine.md`
 - forest 现状：`asset-layer.md` 只有三清单 / 9 图预算 / 一致性三条，没有"全剧同类排异"的硬门。
 - H3 改法：矩阵放在 assets 阶段提示词里；产出直接落到 `subject_definitions`（只写可见外观），不要生图模板那套"瓜子脸/剑眉星目"的黑名单套话。
-- 本仓库已放草稿：`references/character-diversity-matrix-h3.md`。
+- 本仓库已放正式版：`references/character-diversity-matrix-h3.md`（含群像资产卡 GRP 7 字段与人群调度卡 8 字段）。
 
-### 2. 24 张影调美术卡 → H3 风格句翻译层
+### 2. 24 张影调美术卡 → H3 风格句翻译层（✅ 已落地）
 
 - 来源：manju `short-drama-director/references/style-bible/`（24 张 = 6 赛道 × 4）
 - forest 现状：G0 C 画风基底只有 4 类（真人 / 3D·半写实 / 手绘 / 水墨）。
 - H3 改法：每张卡转成一句"可见要素短语"（质感 / 色温 / 光位 / 景深 / 空气介质），放在 `[Shot 1]` 之前；**不能带导演名 / 抽象词**。选定即冻结（和 g0 锁一致）。
 
-### 3. 台词完整性 4-gram 对照
+### 3. 台词完整性 4-gram 对照（✅ 已落地）
 
 - 来源：manju `sd-feed-engine` 步骤 7 / `script_feed_diff.py`
 - 现状：H3 只有 H20 台词密度 / H39 单段字数；没有"上游台词是否漏句"的检查。
@@ -38,7 +40,7 @@
 
 ## 优先级 P2（看需要）
 
-### 6. 群像卡 `GRP-N`
+### 6. 群像卡 `GRP-N`（✅ 已落地：`role=group` + GRP 7 字段 + 人群调度卡）
 
 - 来源：manju `continuity-and-crowd.md`
 - H3 改法：群像参考图 = 1 槽；`<Subject N>` 定义为群像；**同镜 ≤2 人物标签**（H30）仍要守。
