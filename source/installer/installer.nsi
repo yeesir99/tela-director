@@ -37,8 +37,8 @@ RequestExecutionLevel user
 !define APP_EXE        "TelaDirector.exe"
 !define PREVIOUS_APP_EXE  "TelaDesktop.exe"
 !define PREVIOUS_APP_NAME "Tela Desktop"
-; Pre-rename binary/shortcut names, removed on install and uninstall so an
-; in-place upgrade does not leave a second, stale executable behind.
+; Historical TelaStudio binary/shortcut names, removed on install and uninstall
+; so upgrades from versions predating TelaDesktop do not leave stale shortcuts.
 !define LEGACY_EXE     "TelaStudio.exe"
 !define LEGACY_NAME    "Tela Studio"
 !define UNINST_KEY     "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
@@ -185,6 +185,7 @@ Section "核心文件 (必需)" SecCore
   ; 停止旧版进程，防止原地升级时旧 exe / log 文件被占用。
   ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${PREVIOUS_APP_EXE} /T' $0
   ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${APP_EXE} /T' $0
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${LEGACY_EXE} /T' $0
 
   ; 应用本体（PyInstaller onedir 输出）
   File /r "..\dist\TelaDirector\*.*"
