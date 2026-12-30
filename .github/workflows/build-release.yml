@@ -58,7 +58,8 @@ jobs:
             $wsText = Get-Content $wsYaml -Raw
             if ($wsText -notmatch '(?m)^packages:') { Add-Content $wsYaml "`npackages:`n  - '.'" -Encoding ascii }
           }
-          & git -C $srcDir diff --binary | Set-Content -Path $combinedPatch -Encoding ascii
+          git -C $srcDir add -A
+          & git -C $srcDir diff --cached --binary | Set-Content -Path $combinedPatch -Encoding ascii
           Move-Item -LiteralPath (Join-Path $srcDir '.git') -Destination (Join-Path $tmp 'src-git') -Force
           if (Test-Path source) { Remove-Item source -Recurse -Force }
           New-Item -ItemType Directory source | Out-Null
@@ -121,6 +122,7 @@ jobs:
           tag_name: v0.21.3
           name: TelaDesktop 0.21.3 · 修复版（H3 导演台完整版）
           body_path: release/notes-0.21.3.md
+          overwrite_files: true
           files: |
             release-out/TelaDesktop-Setup-0.21.3.exe
             release-out/TelaDesktop-0.21.3-source.zip
