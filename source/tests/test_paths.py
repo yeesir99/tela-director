@@ -24,3 +24,12 @@ def test_director_skill_dir_falls_back_to_app_dir(tmp_path: Path, monkeypatch) -
     expected = tmp_path / "app" / "resources" / "skills" / "forest-laoli-h3"
     expected.mkdir(parents=True)
     assert paths.director_skill_dir() == expected
+
+
+def test_brand_is_renamed_without_changing_upgrade_identity() -> None:
+    assert paths.APP_NAME == "TelaDirector"
+    assert paths.APP_TITLE == "TelaDirector"
+    assert paths.APP_EXE == "TelaDirector.exe"
+    assert paths.PREVIOUS_EXE == "TelaDesktop.exe"
+    # The NSIS registry identity is intentionally stable for in-place upgrades.
+    assert paths.APP_ID == "TelaStudio"
