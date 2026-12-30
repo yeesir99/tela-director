@@ -352,33 +352,36 @@ class DirectorStore:
         return path
 
     def list(self) -> list[dict[str, Any]]:
-        if not self.root.is_dir():
-            return []
-        items: list[dict[str, Any]] = []
-        for path in self.root.glob("*/project.json"):
-            if not valid_director_id(path.parent.name):
-                continue
-            raw = read_json(path, None)
-            if not isinstance(raw, dict) or not isinstance(raw.get("g0"), dict):
-                continue
-            assets = raw.get("assets") if isinstance(raw.get("assets"), dict) else {}
-            shots = raw.get("shots") if isinstance(raw.get("shots"), list) else []
-            items.append(
-                {
-                    "id": path.parent.name,
-                    "title": str(raw.get("title") or path.parent.name),
-                    "entry": str(raw.get("entry") or ""),
-                    "shotCount": len(shots),
-                    "assetCount": len(assets.get("items") or []),
-                    "updatedAt": str(raw.get("updatedAt") or ""),
-                    "createdAt": str(raw.get("createdAt") or ""),
-                    "_sort": float(raw.get("savedAtEpoch") or 0.0),
-                }
-            )
-        items.sort(key=lambda item: item["_sort"], reverse=True)
-        for item in items:
-            item.pop("_sort", None)
-        return items
+        # Use the same instance lock as load/save so a transient Windows file
+        # sharing violation cannot make a live project disappear from the list.
+        with self._lock:
+            if not self.root.is_dir():
+                return []
+            items: list[dict[str, Any]] = []
+            for path in self.root.glob("*/project.json"):
+                if not valid_director_id(path.parent.name):
+                    continue
+                raw = read_json(path, None)
+                if not isinstance(raw, dict) or not isinstance(raw.get("g0"), dict):
+                    continue
+                assets = raw.get("assets") if isinstance(raw.get("assets"), dict) else {}
+                shots = raw.get("shots") if isinstance(raw.get("shots"), list) else []
+                items.append(
+                    {
+                        "id": path.parent.name,
+                        "title": str(raw.get("title") or path.parent.name),
+                        "entry": str(raw.get("entry") or ""),
+                        "shotCount": len(shots),
+                        "assetCount": len(assets.get("items") or []),
+                        "updatedAt": str(raw.get("updatedAt") or ""),
+                        "createdAt": str(raw.get("createdAt") or ""),
+                        "_sort": float(raw.get("savedAtEpoch") or 0.0),
+                    }
+                )
+            items.sort(key=lambda item: item["_sort"], reverse=True)
+            for item in items:
+                item.pop("_sort", None)
+            return items
 
     def load(self, project_id: str) -> dict[str, Any]:
         path = self.project_path(project_id)
