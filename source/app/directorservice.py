@@ -540,7 +540,7 @@ class DirectorService:
             up_finished = self._wait_job(up_id)
             if up_finished is None:
                 asset["status"] = "pending"
-                self._patch_asset(project_id, asset_id, asset)
+                self._patch_asset(project_id, asset_id, {"status": "pending"})
                 return "cancelled", ""
             if str(up_finished.get("status") or "") != "succeeded":
                 raise DirectorError(_job_error(up_finished) or "资产超分失败", "DIRECTOR_ASSET_FAILED")
@@ -934,7 +934,7 @@ class DirectorService:
             files = director_prompt.format_feed_package(project)
             feed_dir = self.store.output_media_dir(project_id, "feed")
             for name, text in files:
-                (feed_dir / name).write_text(text, encoding="utf-8", newline="\\n")
+                (feed_dir / name).write_text(text, encoding="utf-8", newline="\n")
             project["feed"] = {
                 "status": "done",
                 "dir": str(feed_dir),
