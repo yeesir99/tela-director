@@ -80,7 +80,7 @@ def test_check_then_cached_state(update_env) -> None:
     check = response.json()["check"]
     assert check["latest"] == "0.8.0"
     assert check["updateAvailable"] is True
-    assert check["asset"]["name"] == "TelaDesktop-Setup-0.8.0.exe"
+    assert check["asset"]["name"] == "TelaDirector-Setup-0.8.0.exe"
 
     cached = client.get("/api/app/update").json()["check"]
     assert cached["latest"] == "0.8.0"
