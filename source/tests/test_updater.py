@@ -42,7 +42,7 @@ def make_release(
         "name": f"TelaDirector {version}",
         "body": "release notes",
         "published_at": "2026-12-15T00:00:00Z",
-        "html_url": "https://github.com/mailzwj/TelaDesktop/releases/tag/v0.8.0",
+        "html_url": "https://github.com/yeesir99/tela-director/releases/tag/v0.8.0",
         "prerelease": False,
         "draft": False,
         "assets": assets,
@@ -85,6 +85,20 @@ def test_setup_asset_accepts_previous_teladesktop_installer_name() -> None:
 
     assert asset is not None
     assert asset["name"] == "TelaDesktop-Setup-0.8.0.exe"
+
+
+def test_setup_asset_rejects_stale_legacy_tela_desktop_installer() -> None:
+    release = make_release(version="0.8.0")
+    release["assets"] = [
+        {
+            "name": "TelaDesktop-Setup-0.7.9.exe",
+            "size": 1,
+            "digest": "",
+            "browser_download_url": "https://example.test/stale.exe",
+        }
+    ]
+
+    assert _setup_asset(release, "0.8.0") is None
 
 
 def test_release_public_marks_newer_and_exposes_installability(tmp_path: Path) -> None:
