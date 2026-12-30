@@ -4,9 +4,9 @@
 #   .\build.ps1                          完整构建（前端 + 应用 + 安装包）
 #   .\build.ps1 -EngineDir <tela目录>    把现有 tela 引擎一并打进安装包
 #   .\build.ps1 -SkipWeb                 复用 web\dist，仅重打应用与安装包
-#   .\build.ps1 -SkipApp                 复用 dist\TelaDesktop，仅重打安装包（需先用 -NoInstaller 或 -KeepApp 保留）
-#   .\build.ps1 -NoInstaller             只构建 dist\TelaDesktop
-#   .\build.ps1 -KeepApp                 安装包构建完成后保留 dist\TelaDesktop（默认删除，dist 只留安装包）
+#   .\build.ps1 -SkipApp                 复用 dist\TelaDirector，仅重打安装包（需先用 -NoInstaller 或 -KeepApp 保留）
+#   .\build.ps1 -NoInstaller             只构建 dist\TelaDirector
+#   .\build.ps1 -KeepApp                 安装包构建完成后保留 dist\TelaDirector（默认删除，dist 只留安装包）
 #   .\build.ps1 -Clean                   清理中间产物后重建
 [CmdletBinding()]
 param(
@@ -28,12 +28,12 @@ $Dist     = Join-Path $Root "dist"
 $Build    = Join-Path $Root "build"
 $Payload  = Join-Path $Build "payload"
 $EnginePayload = Join-Path $Payload "engines\tela"
-$AppDir   = Join-Path $Dist "TelaDesktop"
-$Setup    = Join-Path $Dist "TelaDesktop-Setup-$Version.exe"
+$AppDir   = Join-Path $Dist "TelaDirector"
+$Setup    = Join-Path $Dist "TelaDirector-Setup-$Version.exe"
 if (-not $EngineDir -and $env:TELA_ENGINE_SOURCE) { $EngineDir = $env:TELA_ENGINE_SOURCE }
 # 发布副本必须位于开发工作区之外：工作区目录带有沙箱 ACL，
 # 安装包在其中双击会触发 NSIS "Error writing temporary file"。
-$ReleaseDir = if ($env:TELASTUDIO_RELEASE_DIR) { $env:TELASTUDIO_RELEASE_DIR } else { "F:\TelaStudio-发布" }
+$ReleaseDir = if ($env:TELADIRECTOR_RELEASE_DIR) { $env:TELADIRECTOR_RELEASE_DIR } elseif ($env:TELASTUDIO_RELEASE_DIR) { $env:TELASTUDIO_RELEASE_DIR } else { "F:\TelaDirector-发布" }
 
 function Write-Step($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "  [OK] $msg" -ForegroundColor Green }
@@ -171,14 +171,21 @@ if (-not $SkipWeb) {
 # ---------------------------------------------------------------- 2. PyInstaller
 if (-not $SkipApp) {
     Write-Step "PyInstaller 打包应用"
-    $spec = Join-Path $Root "TelaDesktop.spec"
-    Assert-File $spec "缺少 TelaDesktop.spec"
+    $spec = Join-Path $Root "TelaDirector.spec"
+    Assert-File $spec "缺少 TelaDirector.spec"
 
     # A previously built app that is still running holds logs\*.log open and
     # makes the delete below fail. Reap anything running from the directory we
     # are about to replace (matched by path, so a copy elsewhere is untouched).
-    $running = Get-Process -Name "TelaDesktop" -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and $_.Path.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) }
+    $legacyAppDir = Join-Path $Dist "TelaDesktop"
+    $replaceDirs = @($AppDir, $legacyAppDir)
+    $running = Get-Process -Name @("TelaDirector", "TelaDesktop") -ErrorAction SilentlyContinue |
+        Where-Object {
+            $processPath = $_.Path
+            $replaceDirs | Where-Object {
+                $processPath -and $processPath.StartsWith($_, [StringComparison]::OrdinalIgnoreCase)
+            } | Select-Object -First 1
+        }
     foreach ($proc in $running) {
         Write-Warn2 "上一次构建的进程仍在运行（pid $($proc.Id)），正在结束"
         Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
@@ -186,6 +193,8 @@ if (-not $SkipApp) {
     if ($running) { Start-Sleep -Milliseconds 500 }
 
     if (Test-Path $AppDir) { Remove-Item $AppDir -Recurse -Force }
+    # Remove the previous output folder after any old TelaDesktop.exe in it is closed.
+    if (Test-Path $legacyAppDir) { Remove-Item $legacyAppDir -Recurse -Force }
 
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"   # PyInstaller 往 stderr 写日志
@@ -201,25 +210,25 @@ if (-not $SkipApp) {
     }
     if ($pyiExit -ne 0) { throw "PyInstaller 打包失败（退出码 $pyiExit）" }
 
-    Assert-File (Join-Path $AppDir "TelaDesktop.exe") "PyInstaller 未生成 TelaDesktop.exe"
+    Assert-File (Join-Path $AppDir "TelaDirector.exe") "PyInstaller 未生成 TelaDirector.exe"
     # .NET Framework 会把某些位置（网络盘、被标记为 Internet 区域的目录）上的程序集
     # 当作远程加载并拒绝解析，pythonnet 的 Python.Runtime.dll 因此加载失败，
     # 表现为「WebView2 窗口创建失败」并降级到浏览器。随 exe 附带 app.config，
     # 显式允许从远程位置加载该程序集（应用只加载自身目录内的 DLL）。
-    $appConfig = Join-Path $Root "installer\TelaDesktop.exe.config"
-    Assert-File $appConfig "缺少 installer\TelaDesktop.exe.config"
-    Copy-Item $appConfig (Join-Path $AppDir "TelaDesktop.exe.config") -Force
+    $appConfig = Join-Path $Root "installer\TelaDirector.exe.config"
+    Assert-File $appConfig "缺少 installer\TelaDirector.exe.config"
+    Copy-Item $appConfig (Join-Path $AppDir "TelaDirector.exe.config") -Force
     $sizeMb = [math]::Round(((Get-ChildItem $AppDir -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
-    Write-Ok "dist\TelaDesktop 已生成（$sizeMb MB）"
+    Write-Ok "dist\TelaDirector 已生成（$sizeMb MB）"
 } else {
     Write-Step "跳过 PyInstaller（-SkipApp）"
-    Assert-File (Join-Path $AppDir "TelaDesktop.exe") "dist\TelaDesktop 不存在，无法跳过打包"
-    Write-Ok "复用现有 dist\TelaDesktop"
+    Assert-File (Join-Path $AppDir "TelaDirector.exe") "dist\TelaDirector 不存在，无法跳过打包"
+    Write-Ok "复用现有 dist\TelaDirector"
 }
 
 # ---------------------------------------------------------------- 3. 冒烟测试
 Write-Step "冒烟测试（--smoke-test）"
-$exe = Join-Path $AppDir "TelaDesktop.exe"
+$exe = Join-Path $AppDir "TelaDirector.exe"
 $smokeJson = Join-Path $Build "smoke.json"
 if (Test-Path $smokeJson) { Remove-Item $smokeJson -Force }
 $env:TELA_DATA_DIR = Join-Path $Build "smoke-data"
@@ -249,10 +258,10 @@ if ($smoke.hardware) {
 }
 
 # The bootloader is a launcher: -Wait returns when it exits, which can be before
-# the real GUI process does. A straggler keeps dist\TelaDesktop\logs\*.log open
+# the real GUI process does. A straggler keeps dist\TelaDirector\logs\*.log open
 # and the next build then fails to remove $AppDir, so reap anything still running
 # from the freshly built exe (never a user's own copy elsewhere).
-$stragglers = Get-Process -Name "TelaDesktop" -ErrorAction SilentlyContinue |
+$stragglers = Get-Process -Name @("TelaDirector", "TelaDesktop") -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -eq $exe }
 foreach ($proc in $stragglers) {
     Write-Warn2 "冒烟测试残留进程 pid $($proc.Id)，正在结束"
@@ -330,7 +339,7 @@ try {
     Write-Warn2 "请手动把安装包复制到工作区之外再双击，否则可能报 NSIS 临时文件错误。"
 }
 
-# dist\TelaDesktop 只是 NSIS 的输入目录；构建完成后从产物目录移除，dist 只保留安装包。
+# dist\TelaDirector 只是 NSIS 的输入目录；构建完成后从产物目录移除，dist 只保留安装包。
 # 需要运行免安装目录做冒烟/调试时，用 -NoInstaller 或 -KeepApp。
 if (-not $KeepApp -and (Test-Path $AppDir)) {
     Remove-Item $AppDir -Recurse -Force
