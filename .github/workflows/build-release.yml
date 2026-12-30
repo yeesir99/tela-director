@@ -97,11 +97,11 @@ jobs:
       - name: Build 0.21.3 installer
         shell: pwsh
         env:
-          TELASTUDIO_RELEASE_DIR: ${{ github.workspace }}\release-out
+          TELADIRECTOR_RELEASE_DIR: ${{ github.workspace }}\release-out
         run: |
           $src = $env:TELA_SRC
           $log = Join-Path $env:GITHUB_WORKSPACE 'build-log.txt'
-          New-Item -ItemType Directory $env:TELASTUDIO_RELEASE_DIR -Force | Out-Null
+          New-Item -ItemType Directory $env:TELADIRECTOR_RELEASE_DIR -Force | Out-Null
           Set-Location $src
           try {
             & (Join-Path $src 'build.ps1') -Version 0.21.3 -KeepApp 2>&1 | Tee-Object -FilePath $log
@@ -111,10 +111,10 @@ jobs:
             throw
           }
           $setup = Join-Path $src 'dist\TelaDirector-Setup-0.21.3.exe'
-          Copy-Item $setup $env:TELASTUDIO_RELEASE_DIR -Force
-          $zip = Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDirector-0.21.3-source.zip'
+          Copy-Item $setup $env:TELADIRECTOR_RELEASE_DIR -Force
+          $zip = Join-Path $env:TELADIRECTOR_RELEASE_DIR 'TelaDirector-0.21.3-source.zip'
           Compress-Archive -Path (Join-Path $src '*') -DestinationPath $zip -Force
-          Copy-Item $env:TELA_PATCH (Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDirector-0.21.3.patch') -Force
+          Copy-Item $env:TELA_PATCH (Join-Path $env:TELADIRECTOR_RELEASE_DIR 'TelaDirector-0.21.3.patch') -Force
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
