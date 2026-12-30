@@ -511,8 +511,8 @@ H3 路径会做一次解析归一化：接受中文/空格分隔的字段名（�
 
 ### 3.4 客户端自更新（TelaDirector 本体）
 
-应用本体的更新通道是 `yeesir99/tela-director` 的 GitHub Release；安装包资产名
-`TelaDirector-Setup-<version>.exe（兼容旧版本 TelaDesktop-Setup-<version>.exe）`，资产 `digest`（`sha256:...`）用于校验。与第 3 节的
+应用本体的更新通道是 `yeesir99/tela-director` 的 GitHub Release；新安装包资产名为
+`TelaDirector-Setup-<version>.exe`，更新器也兼容旧版本资产 `TelaDesktop-Setup-<version>.exe`；资产 `digest`（`sha256:...`）用于校验。与第 3 节的
 tela 引擎更新完全独立。
 
 | 方法 | 路径 | 说明 |
