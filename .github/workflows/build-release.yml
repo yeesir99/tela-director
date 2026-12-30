@@ -102,32 +102,14 @@ jobs:
           Compress-Archive -Path (Join-Path $src '*') -DestinationPath $zip -Force
           Copy-Item $env:TELA_PATCH (Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDesktop-0.21.2.patch') -Force
 
-      - name: Save build log on failure
-        if: failure()
-        shell: pwsh
-        run: |
-          $webLog = Join-Path $env:TELA_SRC 'build\web-build.log'
-          if (Test-Path $webLog) { Copy-Item $webLog (Join-Path $env:GITHUB_WORKSPACE 'web-build.log') -Force }
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add build-log.txt web-build.log 2>$null
-          git commit -m 'ci: capture failed build log' || Write-Host 'nothing to commit'
-          git push
-
       - name: Publish GitHub Release
-        if: success()
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $out = $env:TELASTUDIO_RELEASE_DIR
-          $setup = Join-Path $out 'TelaDesktop-Setup-0.21.2.exe'
-          $zip = Join-Path $out 'TelaDesktop-0.21.2-source.zip'
-          $patch = Join-Path $out 'TelaDesktop-0.21.2.patch'
-          gh release view v0.21.2 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload v0.21.2 $setup $zip $patch --clobber
-          } else {
-            gh release create v0.21.2 $setup $zip $patch --title 'TelaDesktop 0.21.2 · H3 导演台完整版' --notes-file release/notes-0.21.2.md
-          }
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.21.2
+          name: TelaDesktop 0.21.2 · H3 导演台完整版
+          body_path: release/notes-0.21.2.md
+          files: |
+            release-out/TelaDesktop-Setup-0.21.2.exe
+            release-out/TelaDesktop-0.21.2-source.zip
+            release-out/TelaDesktop-0.21.2.patch
+          fail_on_unmatched_files: true
