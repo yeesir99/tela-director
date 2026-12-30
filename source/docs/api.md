@@ -1,6 +1,6 @@
-# Tela Desktop 本地 API
+# TelaDirector 本地 API
 
-Tela Desktop 的桌面外壳与前端 SPA 都通过本机 HTTP API 通信。这份文档是端点的权威清单，
+TelaDirector 的桌面外壳与前端 SPA 都通过本机 HTTP API 通信。这份文档是端点的权威清单，
 实现见 [`app/server.py`](../app/server.py)；鉴权判定（会话凭据与局域网口令门）在
 [`app/auth.py`](../app/auth.py)。
 
@@ -509,10 +509,10 @@ H3 路径会做一次解析归一化：接受中文/空格分隔的字段名（�
 `ASSET_UNDERSTANDING_EMPTY`、`ASSET_PATH_FORBIDDEN`。
 `LLM_RENDER_BUSY` 只在本地 provider 且渲染运行/排队时出现；云端不受影响。
 
-### 3.4 客户端自更新（Tela Desktop 本体）
+### 3.4 客户端自更新（TelaDirector 本体）
 
-应用本体的更新通道是 `mailzwj/TelaDesktop` 的 GitHub Release；安装包资产名
-`TelaDesktop-Setup-<version>.exe`，资产 `digest`（`sha256:...`）用于校验。与第 3 节的
+应用本体的更新通道是 `yeesir99/tela-director` 的 GitHub Release；安装包资产名
+`TelaDirector-Setup-<version>.exe（兼容旧版本 TelaDesktop-Setup-<version>.exe）`，资产 `digest`（`sha256:...`）用于校验。与第 3 节的
 tela 引擎更新完全独立。
 
 | 方法 | 路径 | 说明 |
