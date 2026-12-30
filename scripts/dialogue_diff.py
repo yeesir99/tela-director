@@ -61,8 +61,14 @@ def coverage(line_norm: str, actual_norm: str) -> float:
     """按顺序计算 line 在单条实际台词中的 4-gram 覆盖率。"""
     if not line_norm:
         return 1.0
-    expected = ngrams(line_norm, 4)
-    observed = ngrams(actual_norm, 4)
+    # Preserve substring matching for very short utterances while still
+    # counting repeated characters and respecting their order.
+    if len(line_norm) < 4:
+        expected = list(line_norm)
+        observed = list(actual_norm)
+    else:
+        expected = ngrams(line_norm, 4)
+        observed = ngrams(actual_norm, 4)
     if not observed:
         return 0.0
     previous = [0] * (len(observed) + 1)
