@@ -1,6 +1,6 @@
 # TelaDirector · MiniMax H3 导演台补充包
 
-> 本仓库最初把「漫剧老李」生态里面向 Seedance 的 **manju-laoli-skill** 里模型无关的方法论拆出来，接到 **MiniMax H3（海螺 3.0）** 上，并集成到原 **TelaDesktop** 桌面宿主；该桌面程序现已更名为 **TelaDirector**。（`feat/director-polish` 分支 0.21.0 → **0.21.1**）可落地的接入清单、配套工具与已落地的补丁包。
+> 本仓库最初将「漫剧老李」生态中面向 Seedance 的 **manju-laoli-skill** 的模型无关方法论拆出来，适配到 **MiniMax H3（海螺 3.0）**，并集成到原 **TelaDesktop** 桌面宿主。该桌面程序现已更名为 **TelaDirector**；这里保留 H3 导演台的接入清单、配套工具与落地记录。
 
 
 > **产品改名说明：** TelaDirector 是原 TelaDesktop 程序的更名版本。历史上游仓库链接、旧安装包文件名和 0.21.1 落地记录保留原名，仅用于追溯来源，不代表当前程序仍使用 TelaDesktop 名称。
