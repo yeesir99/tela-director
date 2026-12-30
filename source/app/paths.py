@@ -1,21 +1,12 @@
-"""Filesystem layout for Tela Desktop.
+"""Filesystem layout for TelaDirector.
 
-Frozen layout (per-user install)::
-
-    %LOCALAPPDATA%\\TelaDesktop\\       <- default install dir (data root too)
-        TelaDesktop.exe
-        _internal\\            PyInstaller onedir payload
-        engines\\tela\\...     managed engine versions
-        config\\ jobs\\ library\\ logs\\
+New frozen installs use ``%LOCALAPPDATA%\\TelaDirector\\``. Upgrades retain the
+existing install directory from the stable TelaStudio registry key, so users
+moving from TelaDesktop keep their config, drafts, engines and job history.
+The data root continues to be the install root for frozen builds.
 
 Source layout uses ``<repo>/.devdata`` for the same tree, overridable with
 ``TELA_DATA_DIR``.
-
-``APP_NAME``/``APP_TITLE`` are the product name shown to users. ``APP_ID`` is the
-install identity and deliberately still ``TelaStudio``: the registry key survives
-the directory rename, so an existing per-user install is upgraded in its old
-directory (``InstallDirRegKey``) instead of orphaning its config, drafts and job
-history.
 """
 
 from __future__ import annotations
@@ -24,10 +15,13 @@ import os
 import sys
 from pathlib import Path
 
-APP_NAME = "TelaDesktop"
-APP_TITLE = "Tela Desktop"
+APP_NAME = "TelaDirector"
+APP_TITLE = "TelaDirector"
+# Stable installer identity: do not change, or existing TelaDesktop installs
+# will not be upgraded in place and their data directory will be orphaned.
 APP_ID = "TelaStudio"
-APP_EXE = "TelaDesktop.exe"
+APP_EXE = "TelaDirector.exe"
+PREVIOUS_EXE = "TelaDesktop.exe"
 LEGACY_EXE = "TelaStudio.exe"
 
 ENGINE_ID = "tela"
