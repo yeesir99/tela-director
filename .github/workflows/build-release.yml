@@ -4,8 +4,6 @@ on:
   push:
     paths:
       - release/ready.txt
-      - source/**
-      - .github/workflows/build-release.yml
   workflow_dispatch:
 
 permissions:
