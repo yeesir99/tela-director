@@ -59,7 +59,7 @@ installer/               NSIS 脚本、许可证、图标、版本资源模板
 docs/                    api.md（端点表）、usage.md（使用与排障）、history.md（交付日志）、
                          releases/（各版本发布说明）
 build.ps1                构建流水线
-TelaDesktop.spec         PyInstaller 配置（onedir、windowed）
+TelaDirector.spec         PyInstaller 配置（onedir、windowed）
 main.py                  PyInstaller 入口（窗口版异常落盘）
 ```
 
@@ -98,12 +98,12 @@ main.py                  PyInstaller 入口（窗口版异常落盘）
 
 ## 安装后的数据布局
 
-按用户安装，新装默认 `%LOCALAPPDATA%\TelaDesktop`（`APP_ID` 仍是 `TelaStudio`；老用户由注册表
+按用户安装，新装默认 `%LOCALAPPDATA%\TelaDirector`（`APP_ID` 仍是 `TelaStudio`；旧 TelaDesktop 用户由注册表
 沿用原安装目录原地升级，数据不迁移、不丢失）：
 
 ```text
-TelaDesktop.exe
-TelaDesktop.exe.config   WebView2 / CLR 加载配置（缺它时部分目录会降级到浏览器）
+TelaDirector.exe
+TelaDirector.exe.config   WebView2 / CLR 加载配置（缺它时部分目录会降级到浏览器）
 _internal\           运行时、web/dist
 engines\tela\        受管引擎
   versions\<ver>\
