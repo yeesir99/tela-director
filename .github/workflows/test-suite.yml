@@ -134,7 +134,14 @@ jobs:
           New-Item -Path $registryPath -Force | Out-Null
           New-ItemProperty -Path $registryPath -Name InstallDir -PropertyType String -Value $installDir -Force | Out-Null
 
-          $install = Start-Process -FilePath $setup -ArgumentList @('/S') -Wait -PassThru
+          Write-Host "Starting silent legacy upgrade from $setup"
+          # Wait for the NSIS process itself, not the TelaDirector child it launches on migration.
+          $install = Start-Process -FilePath $setup -ArgumentList @('/S') -PassThru
+          if (-not $install.WaitForExit(300000)) {
+            Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue
+            throw 'Silent upgrade exceeded the 5-minute timeout'
+          }
+          Write-Host "Silent installer exited with code $($install.ExitCode)"
           if ($install.ExitCode -ne 0) { throw "Silent upgrade failed: $($install.ExitCode)" }
           $exe = Join-Path $installDir 'TelaDirector.exe'
           if (-not (Test-Path $exe)) { throw "TelaDirector.exe missing after upgrade: $exe" }
@@ -143,13 +150,19 @@ jobs:
           $installedVersion = (Get-ItemProperty -Path $registryPath -Name Version).Version
           if ($installedVersion -ne '0.21.4') { throw "Unexpected installed version: $installedVersion" }
 
-          # The one-time migration may launch the app; stop only this test installation before uninstall.
-          Get-CimInstance Win32_Process |
-            Where-Object { $_.ExecutablePath -and $_.ExecutablePath.Equals($exe, [StringComparison]::OrdinalIgnoreCase) } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          # The one-time migration launches the app; stop it before uninstall.
+          Get-Process -Name 'TelaDirector' -ErrorAction SilentlyContinue |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $uninstaller = Join-Path $installDir 'Uninstall.exe'
           if (-not (Test-Path $uninstaller)) { throw 'Uninstaller missing after install' }
-          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S') -Wait -PassThru
+          Write-Host "Starting silent data-preserving uninstall from $uninstaller"
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S') -PassThru
+          if (-not $uninstall.WaitForExit(300000)) {
+            Stop-Process -Id $uninstall.Id -Force -ErrorAction SilentlyContinue
+            throw 'Silent uninstall exceeded the 5-minute timeout'
+          }
+          Write-Host "Silent uninstaller exited with code $($uninstall.ExitCode)"
           if ($uninstall.ExitCode -ne 0) { throw "Silent uninstall failed: $($uninstall.ExitCode)" }
           if (Test-Path $exe) { throw 'TelaDirector.exe remained after uninstall' }
           if (-not (Test-Path $sentinel)) { throw 'Silent uninstall unexpectedly removed user data' }
