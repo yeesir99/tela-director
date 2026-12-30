@@ -223,7 +223,7 @@ export function AppUpdateDialog() {
         setAutoInstall(false);
         closeDialog();
       }}
-      title={available ? `发现新版本 Tela Desktop ${check?.latest}` : "检查应用更新"}
+      title={available ? `发现新版本 TelaDirector ${check?.latest}` : "检查应用更新"}
       description="客户端更新通过 GitHub Release 分发；下载完成后会重启应用并静默安装，草稿、任务与设置都会保留。"
       size="lg"
       preventClose={installing}
@@ -270,7 +270,7 @@ export function AppUpdateDialog() {
 
         {available && !hasAsset && (
           <InlineAlert tone="warn" title="该版本没有 Windows 安装包">
-            发布者只上传了源码或说明，没有附带 `TelaDesktop-Setup-*.exe`。请到「发布页」查看，或稍后重试。
+            发布者只上传了源码或说明，没有附带 `TelaDirector-Setup-*.exe`。请到「发布页」查看，或稍后重试。
           </InlineAlert>
         )}
 
@@ -324,7 +324,7 @@ export function AppUpdateDialog() {
 
         {!installable && check?.htmlUrl ? (
           <div className="muted small">
-            手动升级：下载 <span className="mono">{check.asset?.name || "TelaDesktop-Setup-*.exe"}</span> 后运行，
+            手动升级：下载 <span className="mono">{check.asset?.name || "TelaDirector-Setup-*.exe"}</span> 后运行，
             安装程序会原地覆盖并保留用户数据。
           </div>
         ) : null}
@@ -344,7 +344,7 @@ export function AppUpdateCard({ currentVersion }: { currentVersion: string }) {
     <Card>
       <CardHeader
         title="应用更新"
-        subtitle="检查 GitHub Release 上的 Tela Desktop 新版本"
+        subtitle="检查 GitHub Release 上的 TelaDirector 新版本"
         icon={<Download size={18} />}
         actions={
           available ? (
