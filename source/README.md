@@ -1,6 +1,6 @@
-# Tela Desktop
+# TelaDirector
 
-Tela Desktop 是 [tela](https://github.com/sfumato-ai/tela) 推理引擎的 Windows 桌面工作台，把 tela 的
+TelaDirector 是 [tela](https://github.com/sfumato-ai/tela) 推理引擎的 Windows 桌面工作台，把 tela 的
 命令行能力翻译成一套本地 GUI：引擎安装与回滚、生成工作台、任务队列、模型资产与下载中心、作品库、
 专业工具页与诊断，**全部跑在本机，没有遥测、不上传任何用户数据**。
 
@@ -13,7 +13,7 @@ llama.cpp / FFmpeg，以及**你主动使用云端提示词助手 / 素材理解
 
 | | |
 | --- | --- |
-| 当前版本 | **`0.21.0`**（2026-12-28），发布包见 [GitHub Releases](https://github.com/mailzwj/TelaDesktop/releases/latest) |
+| 当前版本 | **`0.21.3`**（2026-12-30），发布包见 [GitHub Releases](https://github.com/yeesir99/tela-director/releases/latest) |
 | 平台 | Windows 10/11 x64，NVIDIA RTX 20/30/40/50 系与 GTX 16 系（`sm_75` / `sm_86` / `sm_89` / `sm_120` / `sm_121`）；`sm_75` 需用 tela 源码自编译含 75 内核的引擎 |
 | 形态 | 单实例桌面进程，WebView2 窗口 + 本地 FastAPI，SPA 与 API 同源 |
 | 许可 | 本项目 Apache-2.0；tela 引擎与其模型权重另有协议，见[协议与上游依赖](#协议与上游依赖) |
@@ -203,20 +203,20 @@ pnpm build
 ```powershell
 .\build.ps1                                  # 前端 + 应用 + NSIS 安装包
 .\build.ps1 -SkipWeb                         # 复用 web\dist
-.\build.ps1 -SkipApp                         # 复用已有的 dist\TelaDesktop（需 -NoInstaller/-KeepApp 保留）
-.\build.ps1 -KeepApp                         # 安装包构建后保留 dist\TelaDesktop
+.\build.ps1 -SkipApp                         # 复用已有的 dist\TelaDirector（需 -NoInstaller/-KeepApp 保留）
+.\build.ps1 -KeepApp                         # 安装包构建后保留 dist\TelaDirector
 .\build.ps1 -EngineDir "F:\Workspace\tela-windows-x86_64"  # 内置该 tela 引擎
-.\build.ps1 -NoInstaller                     # 只出 dist\TelaDesktop
+.\build.ps1 -NoInstaller                     # 只出 dist\TelaDirector
 .\build.ps1 -Clean                           # 清理后重建
 ```
 
 产物：
 
-- `dist\TelaDesktop-Setup-<version>.exe` —— NSIS 安装包（唯一发布产物）
-- `F:\TelaStudio-发布\...` —— 工作区外的发布副本（便于直接双击安装，可用
-  `TELASTUDIO_RELEASE_DIR` 覆盖）
+- `dist\TelaDirector-Setup-<version>.exe` —— NSIS 安装包（唯一发布产物）
+- `F:\TelaDirector-发布\...` —— 工作区外的发布副本（便于直接双击安装，可用
+  `TELADIRECTOR_RELEASE_DIR` 覆盖）
 
-`dist\TelaDesktop\` 只是 NSIS 的输入目录：安装包生成并同步后由 `build.ps1` 删除，
+`dist\TelaDirector\` 只是 NSIS 的输入目录：安装包生成并同步后由 `build.ps1` 删除，
 `dist` 只保留安装包。需要免安装目录做冒烟或调试时，用 `-NoInstaller` 或 `-KeepApp`。
 
 说明：
@@ -229,7 +229,7 @@ pnpm build
 - `installer\installer.nsi` 与 `build.ps1` 必须保持 **UTF-8 with BOM**。
 - 沙箱环境下 makensis 直接从工作区运行会报 mmap / 输出文件错误；构建脚本会把 NSIS 复制到系统
   临时目录后运行，产物仍输出到 `dist\`。
-- 构建前先关闭正在运行的 `TelaDesktop.exe`，否则删除 `dist\TelaDesktop` 时日志文件被占用。
+- 构建前先关闭正在运行的 `TelaDirector.exe`，否则删除 `dist\TelaDirector` 时日志文件被占用。
 - `dist\`、`build\`、`web\dist\`、`.devdata\`、`web\node_modules\` 都是生成物，已在 `.gitignore`
   中，不要手改。
 
@@ -263,7 +263,7 @@ pnpm build
 
 ### 引擎来源
 
-Tela Desktop 本身不打包 tela 引擎（除非构建时显式传入 `-EngineDir`）。运行时按以下方式之一取得
+TelaDirector 本身不打包 tela 引擎（除非构建时显式传入 `-EngineDir`）。运行时按以下方式之一取得
 引擎，并统一记录在 `engines\tela\state.json`：
 
 | 来源 | 说明 |
@@ -351,11 +351,11 @@ Tela Desktop 本身不打包 tela 引擎（除非构建时显式传入 `-EngineD
 
 更早的版本见 [`docs/releases/`](docs/releases/)；逐条交付记录与历史验证日志见
 [`docs/history.md`](docs/history.md)。已发布包与资产校验值以
-[GitHub Releases](https://github.com/mailzwj/TelaDesktop/releases) 为准。
+[GitHub Releases](https://github.com/yeesir99/tela-director/releases) 为准。
 
 ## 共建邀请
 
-Tela Desktop 是一个仍在快速成型的个人项目，欢迎任何人参与——无论你写代码、做设计、写文档，还是
+TelaDirector 是一个仍在快速成型的个人项目，欢迎任何人参与——无论你写代码、做设计、写文档，还是
 只是把用得不顺手的地方讲清楚。
 
 ### 特别欢迎的方向
@@ -375,7 +375,7 @@ Tela Desktop 是一个仍在快速成型的个人项目，欢迎任何人参与�
 
 ### 怎么参与
 
-- 发现 bug 或有想法：开 [Issue](https://github.com/mailzwj/TelaDesktop/issues)，尽量附上系统信息、
+- 发现 bug 或有想法：开 [Issue](https://github.com/yeesir99/tela-director/issues)，尽量附上系统信息、
   `tela --version` 和复现步骤。诊断包（设置 → 诊断）会把 `token` / `secret` / `password` /
   `apikey` 这类键名替换成 `***`，但路径与日志原文仍会保留，分享前请自己扫一眼。
 - 想改代码：先开 Issue 说一下方向，避免和正在进行的工作撞车；然后 Fork、在分支上改、提 Pull Request。
@@ -395,6 +395,6 @@ Tela Desktop 是一个仍在快速成型的个人项目，欢迎任何人参与�
 
 ## 赞助
 
-一分也是爱！你的支持，是 TelaDesktop 下一个版本的开发基石。
+一分也是爱！你的支持，是 TelaDirector 下一个版本的开发基石。
 
 ![赞助](docs/sponsor.png)

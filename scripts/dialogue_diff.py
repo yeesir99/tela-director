@@ -57,13 +57,92 @@ def ngrams(text: str, n: int = 4) -> list[str]:
     return [text[i : i + n] for i in range(len(text) - n + 1)]
 
 
-def coverage(line_norm: str, haystack_norm: str) -> float:
-    """line 的 4-gram 有多少比例出现在 haystack 里。"""
+def coverage(line_norm: str, actual_norm: str) -> float:
+    """按顺序计算 line 在单条实际台词中的 4-gram 覆盖率。"""
     if not line_norm:
         return 1.0
-    grams = ngrams(line_norm, 4)
-    hit = sum(1 for g in grams if g in haystack_norm)
-    return hit / len(grams)
+    # Preserve substring matching for very short utterances while still
+    # counting repeated characters and respecting their order.
+    if len(line_norm) < 4:
+        expected = list(line_norm)
+        observed = list(actual_norm)
+    else:
+        expected = ngrams(line_norm, 4)
+        observed = ngrams(actual_norm, 4)
+    if not observed:
+        return 0.0
+    previous = [0] * (len(observed) + 1)
+    for expected_gram in expected:
+        current = [0]
+        for index, observed_gram in enumerate(observed, start=1):
+            if expected_gram == observed_gram:
+                current.append(previous[index - 1] + 1)
+            else:
+                current.append(max(previous[index], current[-1]))
+        previous = current
+    return previous[-1] / len(expected)
+
+
+def _align_lines(planned: list[str], actual: list[str], missing_threshold: float) -> tuple[list[float], set[int]]:
+    """按顺序一对一匹配台词；一个 <d> 不能重复匹配多条上游台词。"""
+    planned_norm = [normalize(item) for item in planned]
+    actual_norm = [normalize(item) for item in actual]
+    pair_scores = [[coverage(want, got) for got in actual_norm] for want in planned_norm]
+    n, m = len(planned_norm), len(actual_norm)
+    scores = [[0.0] * (m + 1) for _ in range(n + 1)]
+    counts = [[0] * (m + 1) for _ in range(n + 1)]
+    choices = [[0] * (m + 1) for _ in range(n + 1)]
+
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            best = (scores[i - 1][j], counts[i - 1][j])
+            choice = 1
+            skip_actual = (scores[i][j - 1], counts[i][j - 1])
+            if skip_actual > best:
+                best, choice = skip_actual, 2
+            pair_score = pair_scores[i - 1][j - 1]
+            if pair_score >= missing_threshold:
+                match = (scores[i - 1][j - 1] + pair_score, counts[i - 1][j - 1] + 1)
+                if match > best:
+                    best, choice = match, 3
+            scores[i][j], counts[i][j] = best
+            choices[i][j] = choice
+
+    planned_coverage = [0.0] * n
+    used_actual: set[int] = set()
+    i, j = n, m
+    while i > 0 or j > 0:
+        choice = choices[i][j]
+        if i > 0 and j > 0 and choice == 3:
+            planned_coverage[i - 1] = pair_scores[i - 1][j - 1]
+            used_actual.add(j - 1)
+            i -= 1
+            j -= 1
+        elif j > 0 and (i == 0 or choice == 2):
+            j -= 1
+        elif i > 0:
+            i -= 1
+        else:
+            break
+    return planned_coverage, used_actual
+
+
+def compare_lines(
+    planned: list[str], actual: list[str], threshold: float, missing_threshold: float
+) -> list[dict]:
+    aligned, _used_actual = _align_lines(planned, actual, missing_threshold)
+    rows = []
+    for index, text in enumerate(planned, start=1):
+        cov = aligned[index - 1]
+        status = "PASS" if cov >= threshold else "PARTIAL" if cov >= missing_threshold else "MISSING"
+        rows.append({
+            "index": index,
+            "text": text,
+            "normalized": normalize(text),
+            "coverage": round(cov, 4),
+            "status": status,
+        })
+    return rows
 
 
 def extract_script_lines(text: str) -> list[str]:
@@ -112,34 +191,9 @@ def run(script_path: Path, feed_path: Path, threshold: float, missing_threshold:
     script_lines = extract_script_lines(script_text)
     feed_lines = extract_feed_lines(feed_text)
 
-    feed_norm_all = "".join(normalize(x) for x in feed_lines)
-    script_norm_all = "".join(normalize(x) for x in script_lines)
-
-    rows = []
-    for idx, text in enumerate(script_lines, start=1):
-        norm = normalize(text)
-        cov = coverage(norm, feed_norm_all)
-        if cov >= threshold:
-            status = "PASS"
-        elif cov >= missing_threshold:
-            status = "PARTIAL"
-        else:
-            status = "MISSING"
-        rows.append(
-            {
-                "index": idx,
-                "text": text,
-                "normalized": norm,
-                "coverage": round(cov, 4),
-                "status": status,
-            }
-        )
-
-    feed_only = []
-    for text in feed_lines:
-        cov = coverage(normalize(text), script_norm_all)
-        if cov < missing_threshold:
-            feed_only.append(text)
+    rows = compare_lines(script_lines, feed_lines, threshold, missing_threshold)
+    _aligned, used_actual = _align_lines(script_lines, feed_lines, missing_threshold)
+    feed_only = [text for index, text in enumerate(feed_lines) if index not in used_actual]
 
     summary = {
         "total": len(rows),

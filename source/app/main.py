@@ -1,4 +1,4 @@
-"""Tela Desktop entry point: local API server + WebView2 shell."""
+"""TelaDirector entry point: local API server + WebView2 shell."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ from .server import AppContext, create_app
 
 log = logging.getLogger(__name__)
 
-APP_USER_MODEL_ID = "TelaDesktop.Desktop.1"
+APP_USER_MODEL_ID = "TelaDirector.Desktop.1"
 
 
 def _log_access_banner(logger: logging.Logger, access_secret: str, lan_url_list: list[str]) -> None:
@@ -53,8 +53,8 @@ def _log_access_banner(logger: logging.Logger, access_secret: str, lan_url_list:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="TelaDesktop", description="Tela Desktop workbench")
-    parser.add_argument("--version", action="version", version=f"Tela Desktop {__version__}")
+    parser = argparse.ArgumentParser(prog="TelaDirector", description="TelaDirector workbench")
+    parser.add_argument("--version", action="version", version=f"TelaDirector {__version__}")
     parser.add_argument("--port", type=int, default=0, help="local API port (0 = pick free port)")
     parser.add_argument(
         "--host",
@@ -95,7 +95,7 @@ def pick_port(preferred: int = 0, host: str = "127.0.0.1") -> int:
     raise SystemExit(f"无法在 {bind_host} 上分配端口")
 
 
-def _message_box(text: str, title: str = "Tela Desktop") -> None:
+def _message_box(text: str, title: str = "TelaDirector") -> None:
     try:
         ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)
     except Exception:
@@ -219,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     _set_app_id()
     paths.ensure_runtime_dirs()
     log_path = logging_setup.configure(paths.logs_dir(), level="DEBUG" if args.dev else "INFO", console=args.dev)
-    log.info("Tela Desktop %s starting (pid %s, frozen=%s)", __version__, os.getpid(), paths.is_frozen())
+    log.info("TelaDirector %s starting (pid %s, frozen=%s)", __version__, os.getpid(), paths.is_frozen())
     log.info("data root: %s", paths.data_root())
 
     # Refuse before picking a port or starting the server: the combination is
@@ -228,9 +228,9 @@ def main(argv: list[str] | None = None) -> int:
     lan_error = lan_host_error(args)
     if lan_error:
         log.error("refusing LAN bind in window mode: --host %s", args.host)
-        print(f"Tela Desktop: {lan_error}", file=sys.stderr)
+        print(f"TelaDirector: {lan_error}", file=sys.stderr)
         if not args.dev:
-            _message_box(lan_error, "Tela Desktop · 绑定地址不可用")
+            _message_box(lan_error, "TelaDirector · 绑定地址不可用")
         return 2
 
     if not args.smoke_test:
@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
         if running:
             instance.request_focus(running)
             print(
-                f"Tela Desktop 已在运行：{instance.url(running)}（pid {running.get('pid')}）",
+                f"TelaDirector 已在运行：{instance.url(running)}（pid {running.get('pid')}）",
                 file=sys.stderr if not args.dev else sys.stdout,
             )
             return 0
@@ -267,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     except EngineError as exc:
         log.error("engine init failed: %s (%s)", exc.message, exc.detail)
-        _message_box(f"{exc.message}\n\n{exc.detail}", "Tela Desktop · 引擎不可用")
+        _message_box(f"{exc.message}\n\n{exc.detail}", "TelaDirector · 引擎不可用")
         return 2
 
     service = EngineService(engine, bus)
@@ -354,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     exit_code = 0
     try:
         if args.no_window:
-            print(f"Tela Desktop API: {url}")
+            print(f"TelaDirector API: {url}")
             if lan_url_list and lan_url_list != [url]:
                 print(f"局域网访问: {'  '.join(lan_url_list)}")
             if access_secret and lan_url_list:
@@ -395,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
         server.should_exit = True
         thread.join(timeout=8)
         instance.clear(token=token)
-        log.info("Tela Desktop stopped")
+        log.info("TelaDirector stopped")
 
     return exit_code
 
@@ -439,7 +439,7 @@ def _run_window(url: str, args: argparse.Namespace, ctx: AppContext | None = Non
         if _open_browser(url):
             _message_box(
                 f"WebView2 窗口创建失败，已改用默认浏览器打开。\n\n{exc}",
-                "Tela Desktop · 降级模式",
+                "TelaDirector · 降级模式",
             )
             try:
                 while True:
@@ -449,7 +449,7 @@ def _run_window(url: str, args: argparse.Namespace, ctx: AppContext | None = Non
         _message_box(
             "无法创建 WebView2 窗口，也未能打开浏览器。\n\n"
             f"{exc}\n\n可安装 Microsoft Edge WebView2 Runtime 后重试。",
-            "Tela Desktop · 启动失败",
+            "TelaDirector · 启动失败",
         )
         return 2
 

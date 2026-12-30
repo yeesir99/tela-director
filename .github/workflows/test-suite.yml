@@ -1,0 +1,209 @@
+name: Python and H3 Regression Suite
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "source/**"
+      - "scripts/**"
+      - "examples/**"
+      - ".github/workflows/test-suite.yml"
+  pull_request:
+    paths:
+      - "source/**"
+      - "scripts/**"
+      - "examples/**"
+      - ".github/workflows/test-suite.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: Full Python test suite
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+
+      - name: Install pnpm
+        shell: pwsh
+        run: npm install --global pnpm@10.34.10
+
+      - name: Build the frontend for SPA tests
+        working-directory: source/web
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Validate release workflow guardrails
+        shell: pwsh
+        run: |
+          $release = Get-Content .github/workflows/build-release.yml -Raw
+          $required = @(
+            'uses: softprops/action-gh-release@v3',
+            '(?ms)push:\s*branches:\s*- main\s*paths:\s*- release/ready\.txt',
+            "GITHUB_REF -ne 'refs/heads/main'",
+            'git -C \$env:GITHUB_WORKSPACE archive --format=zip'
+          )
+          foreach ($pattern in $required) {
+            if ($release -notmatch $pattern) {
+              throw "Release workflow guardrail missing: $pattern"
+            }
+          }
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r source/requirements.txt
+          python -m pip install -r source/requirements-dev.txt
+
+      - name: Run the full pytest suite
+        working-directory: source
+        run: python -m pytest -q
+
+      - name: Run standalone dialogue CLI tests
+        run: python -m unittest discover -s scripts -p "test_*.py"
+
+      - name: Run the 41 H3 lint regression fixtures
+        working-directory: source/resources/skills/forest-laoli-h3/scripts/tests
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python run_tests.py
+
+      - name: Install Windows packaging tools
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller
+          choco install nsis -y --no-progress
+
+      - name: Build TelaDirector executable and installer
+        working-directory: source
+        shell: pwsh
+        env:
+          TELADIRECTOR_RELEASE_DIR: ${{ runner.temp }}\TelaDirector-release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\build.ps1 -Version 0.21.4 -KeepApp
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 exited with $LASTEXITCODE" }
+
+          $exe = Join-Path $PWD 'dist\TelaDirector\TelaDirector.exe'
+          $setup = Join-Path $PWD 'dist\TelaDirector-Setup-0.21.4.exe'
+          if (-not (Test-Path $exe)) { throw "Missing executable: $exe" }
+          if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
+
+          $productName = (Get-Item $exe).VersionInfo.ProductName
+          if ($productName -ne 'TelaDirector') {
+            throw "Unexpected ProductName in TelaDirector.exe: $productName"
+          }
+
+          $config = Join-Path $PWD 'dist\TelaDirector\TelaDirector.exe.config'
+          if (-not (Test-Path $config)) { throw "Missing TelaDirector.exe.config" }
+          Write-Host "Built TelaDirector.exe and TelaDirector-Setup-0.21.4.exe successfully."
+
+      - name: Smoke test silent install, legacy upgrade, and data-preserving uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $PWD 'source\dist\TelaDirector-Setup-0.21.4.exe'
+          if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
+
+          # Simulate an existing TelaDesktop installation at the registry-recorded path.
+          $installDir = Join-Path $env:RUNNER_TEMP 'TelaDesktop-Legacy-Install'
+          $configDir = Join-Path $installDir 'config'
+          New-Item -ItemType Directory -Path $configDir -Force | Out-Null
+          Set-Content -Path (Join-Path $installDir 'TelaDesktop.exe') -Value 'legacy placeholder'
+          $sentinel = Join-Path $configDir 'acceptance-sentinel.txt'
+          Set-Content -Path $sentinel -Value 'preserve user data during upgrade and uninstall'
+          $registryPath = 'HKCU:\Software\TelaStudio'
+          New-Item -Path $registryPath -Force | Out-Null
+          New-ItemProperty -Path $registryPath -Name InstallDir -PropertyType String -Value $installDir -Force | Out-Null
+
+          Write-Host "Starting silent legacy upgrade from $setup"
+          # Wait for the NSIS process itself, not the TelaDirector child it launches on migration.
+          $install = Start-Process -FilePath $setup -ArgumentList @('/S') -PassThru
+          if (-not $install.WaitForExit(300000)) {
+            Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue
+            throw 'Silent upgrade exceeded the 5-minute timeout'
+          }
+          Write-Host "Silent installer exited with code $($install.ExitCode)"
+          if ($install.ExitCode -ne 0) { throw "Silent upgrade failed: $($install.ExitCode)" }
+          $exe = Join-Path $installDir 'TelaDirector.exe'
+          if (-not (Test-Path $exe)) { throw "TelaDirector.exe missing after upgrade: $exe" }
+          if (Test-Path (Join-Path $installDir 'TelaDesktop.exe')) { throw 'Legacy TelaDesktop.exe was not removed' }
+          if (-not (Test-Path $sentinel)) { throw 'User data was lost during in-place upgrade' }
+          $installedVersion = (Get-ItemProperty -Path $registryPath -Name Version).Version
+          if ($installedVersion -ne '0.21.4') { throw "Unexpected installed version: $installedVersion" }
+
+          # The one-time migration launches the app; stop it and wait until the
+          # process has actually exited before checking file deletion on Windows.
+          $deadline = [DateTime]::UtcNow.AddSeconds(30)
+          do {
+            $running = @(Get-Process -Name 'TelaDirector' -ErrorAction SilentlyContinue)
+            if ($running.Count -eq 0) { break }
+            $running | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 250
+          } while ([DateTime]::UtcNow -lt $deadline)
+          $running = @(Get-Process -Name 'TelaDirector' -ErrorAction SilentlyContinue)
+          if ($running.Count -gt 0) {
+            throw "TelaDirector remained running before uninstall: $($running.Id -join ', ')"
+          }
+          Start-Sleep -Seconds 1
+          $uninstaller = Join-Path $installDir 'Uninstall.exe'
+          if (-not (Test-Path $uninstaller)) { throw 'Uninstaller missing after install' }
+          Write-Host "Starting silent data-preserving uninstall from $uninstaller"
+          # The uninstaller restores $INSTDIR from HKCU\Software\TelaStudio
+          # in un.onInit; verify the registered shell commands before exercising /S.
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TelaStudio'
+          $uninstallValues = Get-ItemProperty -Path $uninstallKey
+          $expectedQuietUninstall = '"{0}" /S' -f $uninstaller
+          $expectedUninstall = '"{0}"' -f $uninstaller
+          if ($uninstallValues.QuietUninstallString -ne $expectedQuietUninstall) {
+            throw "Unexpected QuietUninstallString: $($uninstallValues.QuietUninstallString)"
+          }
+          if ($uninstallValues.UninstallString -ne $expectedUninstall) {
+            throw "Unexpected UninstallString: $($uninstallValues.UninstallString)"
+          }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S') -PassThru
+          if (-not $uninstall.WaitForExit(300000)) {
+            Stop-Process -Id $uninstall.Id -Force -ErrorAction SilentlyContinue
+            throw 'Silent uninstall exceeded the 5-minute timeout'
+          }
+          Write-Host "Silent uninstaller launcher exited with code $($uninstall.ExitCode)"
+          if ($uninstall.ExitCode -ne 0) { throw "Silent uninstall failed: $($uninstall.ExitCode)" }
+
+          # Without _?= NSIS runs a temporary copy; the launcher may return before
+          # that copy finishes. Wait for all installed-program artifacts/keys to clear.
+          $cleanupDeadline = [DateTime]::UtcNow.AddSeconds(30)
+          do {
+            $exeExists = Test-Path $exe
+            $uninstallerExists = Test-Path $uninstaller
+            $appRegistryExists = Test-Path $registryPath
+            $uninstallRegistryExists = Test-Path $uninstallKey
+            if (-not $exeExists -and -not $uninstallerExists -and -not $appRegistryExists -and -not $uninstallRegistryExists) {
+              break
+            }
+            Start-Sleep -Milliseconds 250
+          } while ([DateTime]::UtcNow -lt $cleanupDeadline)
+          Write-Host "Uninstall post-state: app=$((Test-Path $exe)) uninstaller=$((Test-Path $uninstaller)) appRegistry=$((Test-Path $registryPath)) uninstallRegistry=$((Test-Path $uninstallKey)) userData=$((Test-Path $sentinel))"
+          if (Test-Path $exe) { throw 'TelaDirector.exe remained after uninstall' }
+          if (Test-Path $uninstaller) { throw 'Uninstall.exe remained after uninstall' }
+          if (-not (Test-Path $sentinel)) { throw 'Silent uninstall unexpectedly removed user data' }
+          if (Test-Path $registryPath) { throw 'Installer registry identity was not cleaned up' }
+          if (Test-Path $uninstallKey) { throw 'Uninstall registry entry was not cleaned up' }
+          Write-Host 'Legacy in-place upgrade, silent install, and data-preserving silent uninstall passed.'

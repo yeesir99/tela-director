@@ -16,7 +16,7 @@ def test_no_window_means_every_call_is_a_noop(monkeypatch) -> None:
     created: list[int] = []
     monkeypatch.setattr(taskbar, "_create_api", lambda hwnd: created.append(hwnd))
 
-    progress = taskbar.TaskbarProgress("Tela Desktop")
+    progress = taskbar.TaskbarProgress("TelaDirector")
     progress.start()
     progress.update(0.5)
     progress.update(None)

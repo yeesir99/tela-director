@@ -30,7 +30,7 @@ def make_release(
     sha = digest if digest is not None else "sha256:" + hashlib.sha256(data).hexdigest()
     assets = [
         {
-            "name": f"TelaDesktop-Setup-{version}.exe",
+            "name": f"TelaDirector-Setup-{version}.exe",
             "size": len(data),
             "digest": sha,
             "browser_download_url": url,
@@ -39,10 +39,10 @@ def make_release(
     assets.extend(extra_assets or [])
     return {
         "tag_name": f"v{version}",
-        "name": f"Tela Desktop {version}",
+        "name": f"TelaDirector {version}",
         "body": "release notes",
         "published_at": "2026-12-15T00:00:00Z",
-        "html_url": "https://github.com/mailzwj/TelaDesktop/releases/tag/v0.8.0",
+        "html_url": "https://github.com/yeesir99/tela-director/releases/tag/v0.8.0",
         "prerelease": False,
         "draft": False,
         "assets": assets,
@@ -62,9 +62,9 @@ def test_setup_asset_prefers_exact_version_and_ignores_zips() -> None:
     release = make_release(
         version="0.8.0",
         extra_assets=[
-            {"name": "TelaDesktop-0.8.0-portable.zip", "size": 1, "digest": ""},
+            {"name": "TelaDirector-0.8.0-portable.zip", "size": 1, "digest": ""},
             {
-                "name": "TelaDesktop-Setup-0.7.9.exe",
+                "name": "TelaDirector-Setup-0.7.9.exe",
                 "size": 1,
                 "digest": "sha256:" + "a" * 64,
                 "browser_download_url": "https://example.test/old.exe",
@@ -73,8 +73,32 @@ def test_setup_asset_prefers_exact_version_and_ignores_zips() -> None:
     )
     asset = _setup_asset(release, "0.8.0")
     assert asset is not None
-    assert asset["name"] == "TelaDesktop-Setup-0.8.0.exe"
+    assert asset["name"] == "TelaDirector-Setup-0.8.0.exe"
     assert len(asset["sha256"]) == 64
+
+
+def test_setup_asset_accepts_previous_teladesktop_installer_name() -> None:
+    release = make_release(version="0.8.0")
+    release["assets"][0]["name"] = "TelaDesktop-Setup-0.8.0.exe"
+
+    asset = _setup_asset(release, "0.8.0")
+
+    assert asset is not None
+    assert asset["name"] == "TelaDesktop-Setup-0.8.0.exe"
+
+
+def test_setup_asset_rejects_stale_legacy_tela_desktop_installer() -> None:
+    release = make_release(version="0.8.0")
+    release["assets"] = [
+        {
+            "name": "TelaDesktop-Setup-0.7.9.exe",
+            "size": 1,
+            "digest": "",
+            "browser_download_url": "https://example.test/stale.exe",
+        }
+    ]
+
+    assert _setup_asset(release, "0.8.0") is None
 
 
 def test_release_public_marks_newer_and_exposes_installability(tmp_path: Path) -> None:
@@ -119,10 +143,10 @@ def test_download_verifies_digest_and_reports_progress(tmp_path: Path) -> None:
     payload = b"x" * 4096
     with FakeHub() as hub:
         digest = hashlib.sha256(payload).hexdigest()
-        hub.add("/TelaDesktop-Setup-0.8.0.exe", payload)
+        hub.add("/TelaDirector-Setup-0.8.0.exe", payload)
         updater = make_updater(tmp_path)
         release = make_release(
-            url=hub.endpoint + "/TelaDesktop-Setup-0.8.0.exe",
+            url=hub.endpoint + "/TelaDirector-Setup-0.8.0.exe",
             data=payload,
             digest="sha256:" + digest,
         )
@@ -152,7 +176,7 @@ def test_download_rejects_hash_mismatch_and_removes_partial(tmp_path: Path) -> N
         with pytest.raises(UpdateError) as caught:
             updater.download(check)
         assert caught.value.code == "UPDATE_HASH_MISMATCH"
-        assert not (tmp_path / "updates" / "0.8.0" / "TelaDesktop-Setup-0.8.0.exe").exists()
+        assert not (tmp_path / "updates" / "0.8.0" / "TelaDirector-Setup-0.8.0.exe").exists()
 
 
 def test_download_requires_an_asset(tmp_path: Path) -> None:
@@ -176,8 +200,8 @@ def test_download_rejects_when_up_to_date(tmp_path: Path) -> None:
 
 def test_apply_script_quotes_paths_and_waits_for_pid() -> None:
     script = build_apply_script(
-        setup=Path(r"C:\Users\O'Brien\TelaDesktop-Setup-0.8.0.exe"),
-        exe=Path(r"C:\Program Files\Tela\TelaDesktop.exe"),
+        setup=Path(r"C:\Users\O'Brien\TelaDirector-Setup-0.8.0.exe"),
+        exe=Path(r"C:\Program Files\Tela\TelaDirector.exe"),
         pid=4321,
         log_path=Path(r"C:\Users\O'Brien\apply.log"),
         version="0.8.0",
@@ -199,18 +223,18 @@ def test_apply_script_quotes_paths_and_waits_for_pid() -> None:
 
 def test_prepare_apply_writes_utf8_bom_helper(tmp_path: Path) -> None:
     updater = make_updater(tmp_path)
-    setup = tmp_path / "updates" / "0.8.0" / "TelaDesktop-Setup-0.8.0.exe"
+    setup = tmp_path / "updates" / "0.8.0" / "TelaDirector-Setup-0.8.0.exe"
     setup.parent.mkdir(parents=True)
     setup.write_bytes(b"setup")
-    exe = tmp_path / "TelaDesktop.exe"
+    exe = tmp_path / "TelaDirector.exe"
     exe.write_bytes(b"exe")
     prepared = updater.prepare_apply(setup_path=setup, exe_path=exe, pid=99, version="0.8.0")
     script = Path(prepared["script"])
     raw = script.read_bytes()
     assert raw.startswith(b"\xef\xbb\xbf")
     text = raw.decode("utf-8-sig")
-    assert "TelaDesktop-Setup-0.8.0.exe" in text
-    assert "TelaDesktop.exe" in text
+    assert "TelaDirector-Setup-0.8.0.exe" in text
+    assert "TelaDirector.exe" in text
     assert prepared["runId"] and prepared["runId"] in text
     assert prepared["version"] == "0.8.0"
     # The cmd fallback ships beside the PowerShell helper, parameterised so its
@@ -298,10 +322,10 @@ def test_launch_apply_falls_back_to_cmd_helper(
     if os.name != "nt":
         pytest.skip("cmd.exe fallback is Windows only")
     updater = make_updater(tmp_path)
-    setup = tmp_path / "updates" / "0.8.0" / "TelaDesktop-Setup-0.8.0.exe"
+    setup = tmp_path / "updates" / "0.8.0" / "TelaDirector-Setup-0.8.0.exe"
     setup.parent.mkdir(parents=True)
     setup.write_bytes(b"setup")
-    exe = tmp_path / "TelaDesktop.exe"
+    exe = tmp_path / "TelaDirector.exe"
     exe.write_bytes(b"exe")
     prepared = updater.prepare_apply(setup_path=setup, exe_path=exe, pid=99, version="0.8.0")
     monkeypatch.setattr(updater_module, "powershell_candidates", lambda: [])
@@ -334,10 +358,10 @@ def test_launch_apply_retries_next_launcher_after_spawn_error(
     if os.name != "nt":
         pytest.skip("cmd.exe fallback is Windows only")
     updater = make_updater(tmp_path)
-    setup = tmp_path / "updates" / "0.8.0" / "TelaDesktop-Setup-0.8.0.exe"
+    setup = tmp_path / "updates" / "0.8.0" / "TelaDirector-Setup-0.8.0.exe"
     setup.parent.mkdir(parents=True)
     setup.write_bytes(b"setup")
-    exe = tmp_path / "TelaDesktop.exe"
+    exe = tmp_path / "TelaDirector.exe"
     exe.write_bytes(b"exe")
     prepared = updater.prepare_apply(setup_path=setup, exe_path=exe, pid=99, version="0.8.0")
     monkeypatch.setattr(
@@ -386,10 +410,10 @@ def test_launch_apply_reports_each_spawn_failure(
     if os.name != "nt":
         pytest.skip("cmd.exe fallback is Windows only")
     updater = make_updater(tmp_path)
-    setup = tmp_path / "updates" / "0.8.0" / "TelaDesktop-Setup-0.8.0.exe"
+    setup = tmp_path / "updates" / "0.8.0" / "TelaDirector-Setup-0.8.0.exe"
     setup.parent.mkdir(parents=True)
     setup.write_bytes(b"setup")
-    exe = tmp_path / "TelaDesktop.exe"
+    exe = tmp_path / "TelaDirector.exe"
     exe.write_bytes(b"exe")
     prepared = updater.prepare_apply(setup_path=setup, exe_path=exe, pid=99, version="0.8.0")
     monkeypatch.setattr(
@@ -458,7 +482,7 @@ def test_installable_gate_requires_frozen_build_and_registered_dir(tmp_path: Pat
 
     install_dir = tmp_path / "install"
     install_dir.mkdir()
-    (install_dir / "TelaDesktop.exe").write_bytes(b"exe")
+    (install_dir / "TelaDirector.exe").write_bytes(b"exe")
     monkeypatch.setattr(updater_module, "_registered_install_dir", lambda: str(install_dir))
     monkeypatch.setattr(updater_module.paths, "install_root", lambda: install_dir)
     ok, reason = updater.installable()

@@ -134,7 +134,7 @@ class AppUpdateService:
         else:
             self._finish(
                 "succeeded",
-                message=f"Tela Desktop {result['version']} 已下载，等待安装",
+                message=f"TelaDirector {result['version']} 已下载，等待安装",
                 pct=100.0,
                 downloadReady=True,
                 setupPath=result["path"],

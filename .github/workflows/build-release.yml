@@ -1,7 +1,9 @@
-name: Build TelaDesktop Release
+name: Build TelaDirector Release
 
 on:
   push:
+    branches:
+      - main
     paths:
       - release/ready.txt
   workflow_dispatch:
@@ -12,119 +14,74 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Materialize source from upstream + patches
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $tmp = Join-Path $env:RUNNER_TEMP 'tela-build'
-          New-Item -ItemType Directory $tmp -Force | Out-Null
-          $parts = Get-ChildItem release/patch.part*.b64 | Sort-Object Name
-          $b64 = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw) -replace '\s','' }) -join ''
-          $patchGz = Join-Path $tmp 'patch.gz'
-          $patchFile = Join-Path $tmp 'upgrade.patch'
-          $deltaFile = Join-Path $env:GITHUB_WORKSPACE 'release\upgrade-0.21.3.patch'
-          $deltaLf = Join-Path $tmp 'upgrade-0.21.3.patch'
-          $combinedPatch = Join-Path $tmp 'TelaDesktop-0.21.3.patch'
-          $upstreamTar = Join-Path $tmp 'upstream.tar.gz'
-          $srcDir = Join-Path $tmp 'src'
-          $deltaText = [IO.File]::ReadAllText($deltaFile).Replace("`r`n","`n").Replace("`r","`n")
-          [IO.File]::WriteAllText($deltaLf, $deltaText, [Text.UTF8Encoding]::new($false))
-          [IO.File]::WriteAllBytes($patchGz, [Convert]::FromBase64String($b64))
-          $in = [IO.File]::OpenRead($patchGz)
-          $gz = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress)
-          $out = [IO.File]::Create($patchFile)
-          $gz.CopyTo($out); $out.Close(); $gz.Close(); $in.Close()
-          $hash = (Get-FileHash $patchFile -Algorithm SHA256).Hash
-          if ($hash -ne '8138332C323E6151FA5791393F58E7002C320ACD5FBA12DC781DA9ED74BA9471') { throw "base patch sha mismatch: $hash" }
-          $deltaHash = (Get-FileHash $deltaLf -Algorithm SHA256).Hash
-          if ($deltaHash -ne 'E078D934A55CD1819967C08F4509439573F622AF08EFB455E6AC3E1E94CF957E') { throw "delta patch sha mismatch: $deltaHash" }
-          Invoke-WebRequest -Uri 'https://codeload.github.com/mailzwj/TelaDesktop/tar.gz/2ada9f096734dc2971dba97350468b8804d777b5' -OutFile $upstreamTar
-          New-Item -ItemType Directory $srcDir -Force | Out-Null
-          tar -xzf $upstreamTar -C $srcDir --strip-components=1
-          git -C $srcDir init -q
-          git -C $srcDir config user.name 'github-actions[bot]'
-          git -C $srcDir config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git -C $srcDir add -A
-          git -C $srcDir commit -qm baseline
-          git -C $srcDir apply --binary $patchFile
-          git -C $srcDir apply --binary $deltaLf
-          $wsYaml = Join-Path $srcDir 'web\pnpm-workspace.yaml'
-          if (Test-Path $wsYaml) {
-            $wsText = Get-Content $wsYaml -Raw
-            if ($wsText -notmatch '(?m)^packages:') { Add-Content $wsYaml "`npackages:`n  - '.'" -Encoding ascii }
-          }
-          git -C $srcDir add -A
-          & git -C $srcDir diff --cached --binary | Set-Content -Path $combinedPatch -Encoding ascii
-          Move-Item -LiteralPath (Join-Path $srcDir '.git') -Destination (Join-Path $tmp 'src-git') -Force
-          if (Test-Path source) { Remove-Item source -Recurse -Force }
-          New-Item -ItemType Directory source | Out-Null
-          Copy-Item (Join-Path $srcDir '*') source -Recurse -Force
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add source
-          git commit -m 'chore: publish TelaDesktop 0.21.3 source snapshot' || Write-Host 'source unchanged'
-          git push
-          "TELA_SRC=$srcDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "TELA_PATCH=$combinedPatch" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: "20"
 
       - name: Install build dependencies
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           python -m pip install --upgrade pip
-          $src = $env:TELA_SRC
-          python -m pip install -r (Join-Path $src 'requirements.txt')
-          if (Test-Path (Join-Path $src 'requirements-dev.txt')) { python -m pip install -r (Join-Path $src 'requirements-dev.txt') }
+          python -m pip install -r source/requirements.txt
+          if (Test-Path source/requirements-dev.txt) {
+            python -m pip install -r source/requirements-dev.txt
+          }
           python -m pip install pyinstaller
-          npm install -g pnpm@10.34.10
-          if ($LASTEXITCODE -ne 0) { throw "npm install pnpm failed: $LASTEXITCODE" }
-          pnpm --version
+          npm install --global pnpm@10.34.10
+          if ($LASTEXITCODE -ne 0) { throw "pnpm installation failed: $LASTEXITCODE" }
           choco install nsis -y --no-progress
 
-      - name: Build 0.21.3 installer
+      - name: Build current checked-in source
         shell: pwsh
         env:
-          TELASTUDIO_RELEASE_DIR: ${{ github.workspace }}\release-out
+          TELADIRECTOR_RELEASE_DIR: ${{ github.workspace }}\release-out
         run: |
-          $src = $env:TELA_SRC
-          $log = Join-Path $env:GITHUB_WORKSPACE 'build-log.txt'
-          New-Item -ItemType Directory $env:TELASTUDIO_RELEASE_DIR -Force | Out-Null
-          Set-Location $src
-          try {
-            & (Join-Path $src 'build.ps1') -Version 0.21.3 -KeepApp 2>&1 | Tee-Object -FilePath $log
-            if ($LASTEXITCODE -ne 0) { throw "build.ps1 exit code $LASTEXITCODE" }
-          } catch {
-            $_ | Out-String | Add-Content $log
-            throw
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF -ne 'refs/heads/main') {
+            throw "Release publishing is allowed only from main; got $env:GITHUB_REF"
           }
-          $setup = Join-Path $src 'dist\TelaDesktop-Setup-0.21.3.exe'
-          Copy-Item $setup $env:TELASTUDIO_RELEASE_DIR -Force
-          $zip = Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDesktop-0.21.3-source.zip'
-          Compress-Archive -Path (Join-Path $src '*') -DestinationPath $zip -Force
-          Copy-Item $env:TELA_PATCH (Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDesktop-0.21.3.patch') -Force
+          $src = Join-Path $env:GITHUB_WORKSPACE 'source'
+          $out = $env:TELADIRECTOR_RELEASE_DIR
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          Set-Location $src
+          & .\build.ps1 -Version 0.21.4 -KeepApp
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 exited with $LASTEXITCODE" }
+
+          $setup = Join-Path $src 'dist\TelaDirector-Setup-0.21.4.exe'
+          if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
+          Copy-Item $setup $out -Force
+
+          $zip = Join-Path $out 'TelaDirector-0.21.4-source.zip'
+          & git -C $env:GITHUB_WORKSPACE archive --format=zip --output=$zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw "git archive failed: $LASTEXITCODE" }
+
+          Get-FileHash $setup -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash)  TelaDirector-Setup-0.21.4.exe" } |
+            Set-Content (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
+          Get-FileHash $zip -Algorithm SHA256 |
+            ForEach-Object { Add-Content (Join-Path $out 'SHA256SUMS.txt') "$($_.Hash)  TelaDirector-0.21.4-source.zip" }
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.21.3
-          name: TelaDesktop 0.21.3 · 修复版（H3 导演台完整版）
-          body_path: release/notes-0.21.3.md
+          tag_name: v0.21.4
+          target_commitish: main
+          name: TelaDirector 0.21.4 · 修复版（H3 导演台完整版）
+          body_path: release/notes-0.21.4.md
           overwrite_files: true
           files: |
-            release-out/TelaDesktop-Setup-0.21.3.exe
-            release-out/TelaDesktop-0.21.3-source.zip
-            release-out/TelaDesktop-0.21.3.patch
+            release-out/TelaDirector-Setup-0.21.4.exe
+            release-out/TelaDirector-0.21.4-source.zip
+            release-out/SHA256SUMS.txt
           fail_on_unmatched_files: true

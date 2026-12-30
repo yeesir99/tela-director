@@ -136,6 +136,59 @@ def _wait(store: DirectorStore, project_id: str, predicate, timeout: float = 5.0
     raise AssertionError(f"director project did not settle: {store.load(project_id).get('stages')}")
 
 
+def test_asset_worker_patch_does_not_overwrite_user_asset_edits(tmp_path: Path) -> None:
+    store, service, _runner, _jobs = _service(tmp_path)
+    project = _project(store)
+    project["assets"]["items"][0]["prompt"] = "由用户刚刚修改的提示词"
+    project["assets"]["items"][0]["image"]["path"] = "existing-image.png"
+    store.save(project)
+
+    # Simulate a stale worker snapshot; only worker-owned status/image data may merge.
+    service._patch_asset(
+        project["id"],
+        "a1",
+        {
+            "id": "a1",
+            "prompt": "过期提示词",
+            "status": "rendering",
+            "image": {"raw": "raw-image.png"},
+        },
+    )
+
+    saved = store.load(project["id"])["assets"]["items"][0]
+    assert saved["prompt"] == "由用户刚刚修改的提示词"
+    assert saved["image"]["path"] == "existing-image.png"
+    assert saved["image"]["raw"] == "raw-image.png"
+    assert saved["status"] == "rendering"
+
+
+def test_render_worker_patch_does_not_overwrite_user_shot_edits(tmp_path: Path) -> None:
+    store, service, _runner, _jobs = _service(tmp_path)
+    project = _project(store)
+    project["shots"] = [
+        {"index": 1, "title": "新标题", "prompt": {"text": "最新提示词"}, "status": "pending", "jobId": ""}
+    ]
+    store.save(project)
+
+    service._patch_shot(
+        project["id"],
+        1,
+        {
+            "index": 1,
+            "title": "旧标题",
+            "prompt": {"text": "过期提示词"},
+            "status": "rendering",
+            "jobId": "job-1",
+        },
+    )
+
+    saved = store.load(project["id"])["shots"][0]
+    assert saved["title"] == "新标题"
+    assert saved["prompt"]["text"] == "最新提示词"
+    assert saved["status"] == "rendering"
+    assert saved["jobId"] == "job-1"
+
+
 def test_failed_asset_is_not_retried_in_a_loop(tmp_path: Path, monkeypatch) -> None:
     store, service, _runner, _jobs = _service(tmp_path)
     project = _project(store)

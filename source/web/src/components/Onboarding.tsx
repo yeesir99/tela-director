@@ -323,7 +323,7 @@ export function Onboarding({
       }}
       title={
         <span className="wizard-title">
-          <Sparkles size={18} /> 欢迎使用 Tela Desktop
+          <Sparkles size={18} /> 欢迎使用 TelaDirector
         </span>
       }
       description="按步骤确认硬件、依赖、引擎、路径与访问方式。之后可随时在设置中重新运行。"

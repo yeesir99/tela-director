@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Tela Desktop (onedir, windowed).
+"""PyInstaller spec for TelaDirector (onedir, windowed).
 
 Run through ``build.ps1``; it passes ``--distpath dist`` and the spec computes
 the repo root from ``SPECPATH`` so it works from any working directory.
@@ -67,7 +67,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="TelaDesktop",
+    name="TelaDirector",
     icon=str(ROOT / "installer" / "icon.ico"),
     debug=False,
     bootloader_ignore_signals=False,
@@ -89,5 +89,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="TelaDesktop",
+    name="TelaDirector",
 )
