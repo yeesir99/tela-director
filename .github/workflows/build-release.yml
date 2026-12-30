@@ -42,6 +42,11 @@ jobs:
           Push-Location $srcDir
           git apply --binary $patchFile
           Pop-Location
+          $wsYaml = Join-Path $srcDir 'web\pnpm-workspace.yaml'
+          if (Test-Path $wsYaml) {
+            $wsText = Get-Content $wsYaml -Raw
+            if ($wsText -notmatch '(?m)^packages:') { Add-Content $wsYaml "`npackages:`n  - '.'" -Encoding ascii }
+          }
           if (Test-Path source) { Remove-Item source -Recurse -Force }
           New-Item -ItemType Directory source | Out-Null
           Copy-Item (Join-Path $srcDir '*') source -Recurse -Force
@@ -71,6 +76,8 @@ jobs:
           if (Test-Path (Join-Path $src 'requirements-dev.txt')) { python -m pip install -r (Join-Path $src 'requirements-dev.txt') }
           python -m pip install pyinstaller
           npm install -g pnpm@10.34.10
+          if ($LASTEXITCODE -ne 0) { throw "npm install pnpm failed: $LASTEXITCODE" }
+          pnpm --version
           choco install nsis -y --no-progress
 
       - name: Build 0.21.2 installer
