@@ -9,6 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_packaging_metadata_uses_tela_director_names() -> None:
+    assert paths.APP_NAME == "TelaDirector"
+    assert paths.APP_TITLE == "TelaDirector"
+    assert paths.APP_EXE == "TelaDirector.exe"
+    assert paths.PREVIOUS_EXE == "TelaDesktop.exe"
+    assert paths.APP_ID == "TelaStudio"
     assert (ROOT / "TelaDirector.spec").is_file()
     assert not (ROOT / "TelaDesktop.spec").exists()
     assert (ROOT / "installer" / "TelaDirector.exe.config").is_file()
