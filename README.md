@@ -1,7 +1,9 @@
-# tela-director · TelaDesktop 导演台 H3 补充包
+# TelaDirector · MiniMax H3 导演台补充包
 
-> 把「漫剧老李」生态里面向 Seedance 的 **manju-laoli-skill** 里模型无关的方法论拆出来，接到 **MiniMax H3（海螺 3.0）** 上；并给出 **TelaDesktop 导演台**（`feat/director-polish` 分支 0.21.0 → **0.21.1**）可落地的接入清单、配套工具与已落地的补丁包。
+> 本仓库最初把「漫剧老李」生态里面向 Seedance 的 **manju-laoli-skill** 里模型无关的方法论拆出来，接到 **MiniMax H3（海螺 3.0）** 上，并集成到原 **TelaDesktop** 桌面宿主；该桌面程序现已更名为 **TelaDirector**。（`feat/director-polish` 分支 0.21.0 → **0.21.1**）可落地的接入清单、配套工具与已落地的补丁包。
 
+
+> **产品改名说明：** TelaDirector 是原 TelaDesktop 程序的更名版本。历史上游仓库链接、旧安装包文件名和 0.21.1 落地记录保留原名，仅用于追溯来源，不代表当前程序仍使用 TelaDesktop 名称。
 
 ## 结论速览
 
@@ -9,7 +11,7 @@
 |---|---|
 | 1 | **manju-laoli-skill 不能整包搬**：七段式【栏名】、`@CHR/@SCN/@PRP`、`参考图N`、台词 `【…】`、整数秒时间轴、Hit-Stop 等，在 H3 里大批是 FAIL（H8 / H13 / H16） |
 | 2 | **H3 已有对口规则库**：同作者的 [forest-laoli-h3](https://github.com/lixiaoxiao9888-create/forest-laoli-h3) v3.3.1（MIT，22 份 references + `h3_lint.py` H1–H42 + 41 用例） |
-| 3 | **TelaDesktop 导演台已把 forest-laoli-h3 接通**（0.21.1）：`h3_lint.py` 接入 compile / export 确认门；22 份 forest references 全部按阶段挂载；`director_lint.py` 改为「h3_lint 权威 + 语义门」 |
+| 3 | **TelaDirector 导演台已把 forest-laoli-h3 接通**（0.21.1）：`h3_lint.py` 接入 compile / export 确认门；22 份 forest references 全部按阶段挂载；`director_lint.py` 改为「h3_lint 权威 + 语义门」 |
 | 4 | **六项改造全部落地**：5 种模式 / 3 档模型 / 空间锚点 / 24 张影调卡 H3 风格句 / 角色差异矩阵 + 群像卡 / 台词 4-gram 完整性门 |
 
 ## 三个上游
@@ -18,7 +20,7 @@
 |---|---|---|---|
 | [mailzwj/TelaDesktop](https://github.com/mailzwj/TelaDesktop) `feat/director-polish` | 0.21.0 未发布 → 本仓库补丁升至 0.21.1 · Apache-2.0 | Windows 桌面工作台（串行 GPU 队列 + tela 推理引擎） | **落地宿主**：导演台 |
 | [lixiaoxiao9888-create/manju-laoli-skill](https://github.com/lixiaoxiao9888-create/manju-laoli-skill) | V9.5.25 · MIT | 短剧全流程 Skill（Seedance 锁定） | **方法论来源**：编剧 / 资产 / 分镜 / 打戏 / 机检工程 |
-| [lixiaoxiao9888-create/forest-laoli-h3](https://github.com/lixiaoxiao9888-create/forest-laoli-h3) | v3.3.1 · MIT | MiniMax H3 专用 Skill | **H3 语法与机检权威**（TelaDesktop 已内置） |
+| [lixiaoxiao9888-create/forest-laoli-h3](https://github.com/lixiaoxiao9888-create/forest-laoli-h3) | v3.3.1 · MIT | MiniMax H3 专用 Skill | **H3 语法与机检权威**（TelaDirector 已内置） |
 
 ## 落地包（TelaDesktop 0.21.1）
 
