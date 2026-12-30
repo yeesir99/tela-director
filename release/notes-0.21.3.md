@@ -9,11 +9,12 @@
 
 ## 验证
 
-- 全量 pytest：1710 passed。
-- 并发回归用例连续 5 次通过。
+- 全量 pytest：1721 passed。
+- 台词 CLI 回归：11/11 通过。
+- Forest H3 lint fixture：41/41 通过。
 
 ## 下载
 
 - `TelaDirector-Setup-0.21.3.exe`：Windows 安装包
 - `TelaDirector-0.21.3-source.zip`：完整源码快照
-- `TelaDirector-0.21.3.patch`：相对上游 `2ada9f0` 的完整补丁
+- `SHA256SUMS.txt`：安装包与源码快照校验值
