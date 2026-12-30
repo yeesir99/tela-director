@@ -13,7 +13,7 @@ llama.cpp / FFmpeg，以及**你主动使用云端提示词助手 / 素材理解
 
 | | |
 | --- | --- |
-| 当前版本 | **`0.21.0`**（2026-12-28），发布包见 [GitHub Releases](https://github.com/mailzwj/TelaDirector/releases/latest) |
+| 当前版本 | **`0.21.0`**（2026-12-28），发布包见 [GitHub Releases](https://github.com/yeesir99/tela-director/releases/latest) |
 | 平台 | Windows 10/11 x64，NVIDIA RTX 20/30/40/50 系与 GTX 16 系（`sm_75` / `sm_86` / `sm_89` / `sm_120` / `sm_121`）；`sm_75` 需用 tela 源码自编译含 75 内核的引擎 |
 | 形态 | 单实例桌面进程，WebView2 窗口 + 本地 FastAPI，SPA 与 API 同源 |
 | 许可 | 本项目 Apache-2.0；tela 引擎与其模型权重另有协议，见[协议与上游依赖](#协议与上游依赖) |
@@ -351,7 +351,7 @@ TelaDirector 本身不打包 tela 引擎（除非构建时显式传入 `-EngineD
 
 更早的版本见 [`docs/releases/`](docs/releases/)；逐条交付记录与历史验证日志见
 [`docs/history.md`](docs/history.md)。已发布包与资产校验值以
-[GitHub Releases](https://github.com/mailzwj/TelaDirector/releases) 为准。
+[GitHub Releases](https://github.com/yeesir99/tela-director/releases) 为准。
 
 ## 共建邀请
 
@@ -375,7 +375,7 @@ TelaDirector 是一个仍在快速成型的个人项目，欢迎任何人参与�
 
 ### 怎么参与
 
-- 发现 bug 或有想法：开 [Issue](https://github.com/mailzwj/TelaDirector/issues)，尽量附上系统信息、
+- 发现 bug 或有想法：开 [Issue](https://github.com/yeesir99/tela-director/issues)，尽量附上系统信息、
   `tela --version` 和复现步骤。诊断包（设置 → 诊断）会把 `token` / `secret` / `password` /
   `apikey` 这类键名替换成 `***`，但路径与日志原文仍会保留，分享前请自己扫一眼。
 - 想改代码：先开 Issue 说一下方向，避免和正在进行的工作撞车；然后 Fork、在分支上改、提 Pull Request。
