@@ -1,4 +1,4 @@
-# TelaDesktop 0.21.3 · 修复版
+# TelaDirector 0.21.3 · 修复版
 
 在 0.21.2（H3 导演台完整版）基础上修复一个并发读写问题。
 
@@ -14,6 +14,6 @@
 
 ## 下载
 
-- `TelaDesktop-Setup-0.21.3.exe`：Windows 安装包
-- `TelaDesktop-0.21.3-source.zip`：完整源码快照
-- `TelaDesktop-0.21.3.patch`：相对上游 `2ada9f0` 的完整补丁
+- `TelaDirector-Setup-0.21.3.exe`：Windows 安装包
+- `TelaDirector-0.21.3-source.zip`：完整源码快照
+- `TelaDirector-0.21.3.patch`：相对上游 `2ada9f0` 的完整补丁
