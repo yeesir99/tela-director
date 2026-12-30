@@ -38,13 +38,30 @@ def ngrams(text: str, n: int = 4) -> list[str]:
     return [text[i : i + n] for i in range(len(text) - n + 1)]
 
 
-def coverage(line_norm: str, haystack_norm: str) -> float:
-    """line 的 4-gram 有多少比例出现在 haystack 里。"""
+def coverage(line_norm: str, actual_norm: str) -> float:
+    """按顺序计算 line 在单条实际台词中的 4-gram 覆盖率。
+
+    使用 LCS 而不是集合存在性匹配：重复片段必须按出现次数匹配，
+    且不能通过重排片段获得满分。调用方不得把不同 <d> 标签拼成一条文本。
+    """
     if not line_norm:
         return 1.0
-    grams = ngrams(line_norm, 4)
-    hit = sum(1 for g in grams if g in haystack_norm)
-    return hit / len(grams)
+    expected = ngrams(line_norm, 4)
+    observed = ngrams(actual_norm, 4)
+    if not observed:
+        return 0.0
+
+    # Two-row LCS keeps memory linear in the observed utterance length.
+    previous = [0] * (len(observed) + 1)
+    for expected_gram in expected:
+        current = [0]
+        for index, observed_gram in enumerate(observed, start=1):
+            if expected_gram == observed_gram:
+                current.append(previous[index - 1] + 1)
+            else:
+                current.append(max(previous[index], current[-1]))
+        previous = current
+    return previous[-1] / len(expected)
 
 
 def status_for(cov: float, threshold: float = THRESHOLD, missing_threshold: float = MISSING_THRESHOLD) -> str:
@@ -122,13 +139,69 @@ def extract_script_lines(text: str, speakers: Iterable[str] | None = None) -> li
     return out
 
 
+def _align_lines(
+    planned: list[str], actual: list[str]
+) -> tuple[list[float], set[int]]:
+    """Align utterances one-to-one and in order; never reuse an actual <d> tag."""
+    planned_norm = [normalize(item) for item in planned]
+    actual_norm = [normalize(item) for item in actual]
+    pair_scores = [
+        [coverage(want, got) for got in actual_norm]
+        for want in planned_norm
+    ]
+    n, m = len(planned_norm), len(actual_norm)
+    scores = [[0.0] * (m + 1) for _ in range(n + 1)]
+    counts = [[0] * (m + 1) for _ in range(n + 1)]
+    # 1=skip planned, 2=skip actual, 3=match
+    choices = [[0] * (m + 1) for _ in range(n + 1)]
+
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            best = (scores[i - 1][j], counts[i - 1][j])
+            choice = 1
+
+            skip_actual = (scores[i][j - 1], counts[i][j - 1])
+            if skip_actual > best:
+                best, choice = skip_actual, 2
+
+            pair_score = pair_scores[i - 1][j - 1]
+            if pair_score >= MISSING_THRESHOLD:
+                match = (
+                    scores[i - 1][j - 1] + pair_score,
+                    counts[i - 1][j - 1] + 1,
+                )
+                if match > best:
+                    best, choice = match, 3
+
+            scores[i][j], counts[i][j] = best
+            choices[i][j] = choice
+
+    planned_coverage = [0.0] * n
+    used_actual: set[int] = set()
+    i, j = n, m
+    while i > 0 or j > 0:
+        choice = choices[i][j] if i >= 0 and j >= 0 else 0
+        if i > 0 and j > 0 and choice == 3:
+            planned_coverage[i - 1] = pair_scores[i - 1][j - 1]
+            used_actual.add(j - 1)
+            i -= 1
+            j -= 1
+        elif j > 0 and (i == 0 or choice == 2):
+            j -= 1
+        elif i > 0:
+            i -= 1
+        else:
+            break
+    return planned_coverage, used_actual
+
+
 def compare_lines(planned: list[str], actual: list[str]) -> list[dict[str, Any]]:
-    """逐句对照：返回 ``{index,text,coverage,status}`` 列表。"""
-    haystack = "".join(normalize(item) for item in actual)
+    """逐句对照；每个 <d> 只能对应一条上游台词，且顺序必须一致。"""
+    aligned, _used_actual = _align_lines(planned, actual)
     rows: list[dict[str, Any]] = []
     for idx, text in enumerate(planned, start=1):
         norm = normalize(text)
-        cov = coverage(norm, haystack)
+        cov = aligned[idx - 1]
         rows.append(
             {
                 "index": idx,
@@ -142,9 +215,9 @@ def compare_lines(planned: list[str], actual: list[str]) -> list[dict[str, Any]]
 
 
 def feed_only_lines(planned: list[str], actual: list[str]) -> list[str]:
-    """下游多出来的 <d>（上游覆盖 < 0.5）。"""
-    planned_hay = "".join(normalize(item) for item in planned)
-    return [text for text in actual if coverage(normalize(text), planned_hay) < MISSING_THRESHOLD]
+    """返回没有一对一匹配到上游台词的下游 <d>。"""
+    _aligned, used_actual = _align_lines(planned, actual)
+    return [text for index, text in enumerate(actual) if index not in used_actual]
 
 
 def shot_planned_lines(shot: dict[str, Any]) -> list[str]:
