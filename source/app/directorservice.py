@@ -359,29 +359,29 @@ class DirectorService:
         with self._lock:
             if self._thread and self._thread.is_alive():
                 raise DirectorError("已有导演任务在进行", "DIRECTOR_BUSY")
-            project = self.store.load(project_id)
-            items = [i for i in (project.get("assets") or {}).get("items") or [] if isinstance(i, dict)]
-            changed = False
-            for item in items:
-                if item.get("slot") and str(item.get("status") or "") in {"rendering", "failed"}:
-                    item["status"] = "pending"
-                    item["error"] = ""
-                    changed = True
-            pending = [i for i in items if i.get("slot") and i.get("status") == "pending"]
-            if asset_id:
-                target = next((i for i in items if str(i.get("id") or "") == asset_id), None)
-                if target is None:
-                    raise DirectorError("资产不存在", "DIRECTOR_ASSET_NOT_FOUND")
-                if not target.get("slot") or target.get("textOnly"):
-                    raise DirectorError("文字档资产不能出图", "DIRECTOR_ASSET_NOT_IMAGE")
-                target["status"] = "pending"
-                target["error"] = ""
-                changed = True
-                pending = [target]
-            if not pending:
-                raise DirectorError("没有待生成的资产图", "DIRECTOR_ASSETS_NOTHING")
-            if changed:
-                self.store.save(project)
+
+            def prepare(project: dict[str, Any]) -> dict[str, Any]:
+                items = [i for i in (project.get("assets") or {}).get("items") or [] if isinstance(i, dict)]
+                for item in items:
+                    if item.get("slot") and str(item.get("status") or "") in {"rendering", "failed"}:
+                        item["status"] = "pending"
+                        item["error"] = ""
+                pending = [i for i in items if i.get("slot") and i.get("status") == "pending"]
+                if asset_id:
+                    target = next((i for i in items if str(i.get("id") or "") == asset_id), None)
+                    if target is None:
+                        raise DirectorError("资产不存在", "DIRECTOR_ASSET_NOT_FOUND")
+                    if not target.get("slot") or target.get("textOnly"):
+                        raise DirectorError("文字档资产不能出图", "DIRECTOR_ASSET_NOT_IMAGE")
+                    target["status"] = "pending"
+                    target["error"] = ""
+                    pending = [target]
+                if not pending:
+                    raise DirectorError("没有待生成的资产图", "DIRECTOR_ASSETS_NOTHING")
+                return project
+
+            # Serialize retry-state normalization against API PATCH operations.
+            self.store.update(project_id, prepare)
             if not self._ideogram_ready():
                 raise DirectorError("未找到 Ideogram 4.6 权重", "DIRECTOR_IDEOGRAM_UNAVAILABLE")
             model, vae = self._upscaler_provider()
@@ -391,8 +391,25 @@ class DirectorService:
                 self.store.output_media_dir(project_id, "assets")
             except OSError as exc:
                 raise DirectorError("无法创建输出目录", "DIRECTOR_OUTPUT_UNWRITABLE", str(exc)) from exc
-            project.setdefault("stages", {})["assets"] = "running"
-            self.store.save(project)
+
+            def mark_running(project: dict[str, Any]) -> dict[str, Any]:
+                items = [i for i in (project.get("assets") or {}).get("items") or [] if isinstance(i, dict)]
+                pending = [i for i in items if i.get("slot") and i.get("status") == "pending"]
+                if asset_id:
+                    target = next((i for i in items if str(i.get("id") or "") == asset_id), None)
+                    if target is None:
+                        raise DirectorError("资产不存在", "DIRECTOR_ASSET_NOT_FOUND")
+                    if not target.get("slot") or target.get("textOnly"):
+                        raise DirectorError("文字档资产不能出图", "DIRECTOR_ASSET_NOT_IMAGE")
+                    target["status"] = "pending"
+                    target["error"] = ""
+                    pending = [target]
+                if not pending:
+                    raise DirectorError("没有待生成的资产图", "DIRECTOR_ASSETS_NOTHING")
+                project.setdefault("stages", {})["assets"] = "running"
+                return project
+
+            project = self.store.update(project_id, mark_running)
             self._active_id = project_id
             self._stage = "assets"
             self._cancel.clear()
@@ -404,7 +421,7 @@ class DirectorService:
             )
             self._thread = thread
             thread.start()
-            return self.store.load(project_id)
+            return project
 
     def _run_assets(self, project_id: str, only_id: str = "") -> None:
         error = ""
@@ -428,40 +445,39 @@ class DirectorService:
                     break
                 if status == "failed":
                     error = detail
-            project = self.store.load(project_id)
-            # Once any reference image is rendered the asset mode is locked at
-            # M2 (参考图档); M1 stays available only while everything is text.
-            if str((project.get("g0") or {}).get("assetMode") or "M1") != "M2" and any(
-                isinstance(item, dict)
-                and item.get("slot")
-                and str(item.get("status") or "") == "rendered"
-                and str((item.get("image") or {}).get("path") or "").strip()
-                for item in (project.get("assets") or {}).get("items") or []
-            ):
-                project.setdefault("g0", {})["assetMode"] = "M2"
-            if only_id:
-                target = next(
-                    (
-                        item
-                        for item in (project.get("assets") or {}).get("items") or []
-                        if isinstance(item, dict) and str(item.get("id") or "") == only_id
-                    ),
-                    None,
-                )
-                failed = bool(target and str(target.get("status") or "") == "failed")
-            else:
-                failed = any(
-                    isinstance(item, dict) and str(item.get("status") or "") == "failed"
+            cancelled = self._cancel.is_set()
+
+            def finalize(project: dict[str, Any]) -> dict[str, Any]:
+                # Asset workers only update their own stage and asset-mode lock.
+                if str((project.get("g0") or {}).get("assetMode") or "M1") != "M2" and any(
+                    isinstance(item, dict)
+                    and item.get("slot")
+                    and str(item.get("status") or "") == "rendered"
+                    and str((item.get("image") or {}).get("path") or "").strip()
                     for item in (project.get("assets") or {}).get("items") or []
-                )
-            if self._cancel.is_set():
-                # Cancelled assets stay usable: completed images are kept and the
-                # stage returns to done so the user can resume generation.
-                project.setdefault("stages", {})["assets"] = "done"
-                self.store.save(project)
+                ):
+                    project.setdefault("g0", {})["assetMode"] = "M2"
+                if only_id:
+                    target = next(
+                        (
+                            item
+                            for item in (project.get("assets") or {}).get("items") or []
+                            if isinstance(item, dict) and str(item.get("id") or "") == only_id
+                        ),
+                        None,
+                    )
+                    failed = bool(target and str(target.get("status") or "") == "failed")
+                else:
+                    failed = any(
+                        isinstance(item, dict) and str(item.get("status") or "") == "failed"
+                        for item in (project.get("assets") or {}).get("items") or []
+                    )
+                project.setdefault("stages", {})["assets"] = "done" if cancelled else ("failed" if failed else "done")
+                return project
+
+            project = self.store.update(project_id, finalize)
+            if cancelled:
                 return
-            project.setdefault("stages", {})["assets"] = "failed" if failed else "done"
-            self.store.save(project)
             self._emit(project_id, "assets", project["stages"]["assets"], message=error or "完成")
         except Exception as exc:  # noqa: BLE001 - never leave the stage running
             log.exception("director asset run crashed")
@@ -487,7 +503,7 @@ class DirectorService:
         name = f"{slot:02d}_{role}"
         asset["status"] = "rendering"
         asset["error"] = ""
-        self._patch_asset(project_id, asset_id, asset)
+        self._patch_asset(project_id, asset_id, {"status": "rendering", "error": ""})
         self._emit(project_id, "assets", "running", message=f"生成 {name}", progress=slot)
         model, vae = self._upscaler_provider()
         try:
@@ -503,7 +519,7 @@ class DirectorService:
             finished = self._wait_job(job_id)
             if finished is None:
                 asset["status"] = "pending"
-                self._patch_asset(project_id, asset_id, asset)
+                self._patch_asset(project_id, asset_id, {"status": "pending"})
                 return "cancelled", ""
             if str(finished.get("status") or "") != "succeeded":
                 raise DirectorError(_job_error(finished) or "资产出图失败", "DIRECTOR_ASSET_FAILED")
@@ -511,7 +527,7 @@ class DirectorService:
             if raw_path is None:
                 raise DirectorError("找不到资产出图产物", "DIRECTOR_ASSET_FAILED")
             asset["image"]["raw"] = str(raw_path)
-            self._patch_asset(project_id, asset_id, asset)
+            self._patch_asset(project_id, asset_id, {"image": {"raw": str(raw_path)}})
             upscale, _issues = directorspec.build_asset_upscale_spec(
                 str(raw_path), model, vae, name=name, out_dir=str(out_dir)
             )
@@ -534,19 +550,34 @@ class DirectorService:
             asset["image"]["path"] = str(final_path)
             asset["image"]["width"], asset["image"]["height"] = _image_size(final_path)
             asset["status"] = "rendered"
-            self._patch_asset(project_id, asset_id, asset)
+            self._patch_asset(
+                project_id,
+                asset_id,
+                {
+                    "image": {
+                        "path": str(final_path),
+                        "width": asset["image"]["width"],
+                        "height": asset["image"]["height"],
+                    },
+                    "status": "rendered",
+                    "error": "",
+                },
+            )
             return "succeeded", ""
         except DirectorError as exc:
             asset["status"] = "failed"
             asset["error"] = exc.message
-            self._patch_asset(project_id, asset_id, asset)
+            self._patch_asset(project_id, asset_id, {"status": "failed", "error": exc.message})
             return "failed", exc.message
 
-    def _patch_asset(self, project_id: str, asset_id: str, asset: dict[str, Any]) -> dict[str, Any]:
+    def _patch_asset(self, project_id: str, asset_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         def mutate(project: dict[str, Any]) -> dict[str, Any]:
             for item in (project.get("assets") or {}).get("items") or []:
                 if isinstance(item, dict) and str(item.get("id")) == asset_id:
-                    item.update(asset)
+                    image_patch = patch.get("image")
+                    item.update({key: value for key, value in patch.items() if key != "image"})
+                    if isinstance(image_patch, dict):
+                        item.setdefault("image", {}).update(image_patch)
                     break
             return project
 
