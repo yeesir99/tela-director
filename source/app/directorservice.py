@@ -168,62 +168,66 @@ class DirectorService:
     def confirm_stage(self, project_id: str, name: str) -> dict[str, Any]:
         if name not in GATE_STAGES:
             raise DirectorError(f"未知阶段：{name}", "DIRECTOR_STAGE_INVALID")
-        project = self.store.load(project_id)
-        if name == "g0":
-            raw_g0 = project.get("g0") if isinstance(project.get("g0"), dict) else {}
-            if not str(raw_g0.get("styleBase") or ""):
-                raise DirectorError("请填写画风基底", "DIRECTOR_G0_INCOMPLETE")
-            g0 = normalize_g0(raw_g0, aspect=str(raw_g0.get("aspect") or ""))
-            project["g0"] = g0
-            self._validate_space(project)
-        elif name == "outline":
-            if not isinstance(project.get("outline"), dict) or not project["outline"].get("episodes"):
-                raise DirectorError("大纲还没有内容", "DIRECTOR_OUTLINE_EMPTY")
-        elif name == "script":
-            if not isinstance(project.get("script"), dict) or not project["script"].get("episodes"):
-                raise DirectorError("剧本还没有内容", "DIRECTOR_SCRIPT_EMPTY")
-        elif name == "assets":
-            items = (project.get("assets") or {}).get("items") or []
-            if not items:
-                raise DirectorError("资产清单为空", "DIRECTOR_ASSETS_EMPTY")
-            normalized, defects = director_prompt._normalize_assets_stage({"items": items}, project)
-            if defects:
-                raise DirectorError("资产清单有问题：" + defects[0]["message"], "DIRECTOR_ASSETS_INVALID")
-            project["assets"] = normalized
-            self._require_mode_assets(project, stage="confirm_assets")
-        elif name == "shots":
-            if not project.get("shots"):
-                raise DirectorError("还没有分镜段", "DIRECTOR_SHOTS_EMPTY")
-            self._validate_space(project)
-            self._require_mode_assets(project, stage="confirm_shots")
-        elif name == "compile":
-            result = director_lint.lint_project(project, self._settings_section())
-            if result["fails"]:
-                first = result["fails"][0]
-                raise DirectorError(f"[{first.get('code')}] {first.get('message')}", "DIRECTOR_LINT_FAILED")
-        stages = project.setdefault("stages", {})
-        stages[name] = "confirmed"
-        order = list(GATE_STAGES)
-        if name in order:
+
+        def mutate(project: dict[str, Any]) -> dict[str, Any]:
+            # Validate and mutate the latest document under the store lock.
+            if name == "g0":
+                raw_g0 = project.get("g0") if isinstance(project.get("g0"), dict) else {}
+                if not str(raw_g0.get("styleBase") or ""):
+                    raise DirectorError("请填写画风基底", "DIRECTOR_G0_INCOMPLETE")
+                project["g0"] = normalize_g0(raw_g0, aspect=str(raw_g0.get("aspect") or ""))
+                self._validate_space(project)
+            elif name == "outline":
+                if not isinstance(project.get("outline"), dict) or not project["outline"].get("episodes"):
+                    raise DirectorError("大纲还没有内容", "DIRECTOR_OUTLINE_EMPTY")
+            elif name == "script":
+                if not isinstance(project.get("script"), dict) or not project["script"].get("episodes"):
+                    raise DirectorError("剧本还没有内容", "DIRECTOR_SCRIPT_EMPTY")
+            elif name == "assets":
+                items = (project.get("assets") or {}).get("items") or []
+                if not items:
+                    raise DirectorError("资产清单为空", "DIRECTOR_ASSETS_EMPTY")
+                normalized, defects = director_prompt._normalize_assets_stage({"items": items}, project)
+                if defects:
+                    raise DirectorError("资产清单有问题：" + defects[0]["message"], "DIRECTOR_ASSETS_INVALID")
+                project["assets"] = normalized
+                self._require_mode_assets(project, stage="confirm_assets")
+            elif name == "shots":
+                if not project.get("shots"):
+                    raise DirectorError("还没有分镜段", "DIRECTOR_SHOTS_EMPTY")
+                self._validate_space(project)
+                self._require_mode_assets(project, stage="confirm_shots")
+            elif name == "compile":
+                result = director_lint.lint_project(project, self._settings_section())
+                if result["fails"]:
+                    first = result["fails"][0]
+                    raise DirectorError(f"[{first.get('code')}] {first.get('message')}", "DIRECTOR_LINT_FAILED")
+            stages = project.setdefault("stages", {})
+            stages[name] = "confirmed"
+            order = list(GATE_STAGES)
             for later in order[order.index(name) + 1 :]:
                 if stages.get(later) not in {"idle", ""}:
                     stages[later] = "stale"
-        self.store.save(project)
+            return project
+
+        project = self.store.update(project_id, mutate)
         self._emit(project_id, name, "confirmed", message="已确认")
         return project
 
     def reopen_stage(self, project_id: str, name: str) -> dict[str, Any]:
         if name not in GATE_STAGES:
             raise DirectorError(f"未知阶段：{name}", "DIRECTOR_STAGE_INVALID")
-        project = self.store.load(project_id)
-        stages = project.setdefault("stages", {})
-        stages[name] = "ready"
-        order = list(GATE_STAGES)
-        for later in order[order.index(name) + 1 :]:
-            if stages.get(later) in {"confirmed", "done"}:
-                stages[later] = "stale"
-        self.store.save(project)
-        return project
+
+        def mutate(project: dict[str, Any]) -> dict[str, Any]:
+            stages = project.setdefault("stages", {})
+            stages[name] = "ready"
+            order = list(GATE_STAGES)
+            for later in order[order.index(name) + 1 :]:
+                if stages.get(later) in {"confirmed", "done"}:
+                    stages[later] = "stale"
+            return project
+
+        return self.store.update(project_id, mutate)
 
     # -- LLM stages -----------------------------------------------------
     def _mark(self, project_id: str, stage: str, status: str) -> dict[str, Any]:
@@ -340,14 +344,15 @@ class DirectorService:
 
     # -- script check skip ---------------------------------------------
     def skip_script_check(self, project_id: str) -> dict[str, Any]:
-        project = self.store.load(project_id)
-        if project.get("entry") != "script":
-            raise DirectorError("只有链 2（已有剧本）可以跳过体检", "DIRECTOR_SCRIPT_CHECK_NA")
-        now = time.strftime("%Y-%m-%dT%H:%M:%S")
-        project["scriptCheck"] = {"status": "skipped", "at": now, "by": "user", "issues": []}
-        project.setdefault("stages", {})["script"] = "done"
-        self.store.save(project)
-        return project
+        def mutate(project: dict[str, Any]) -> dict[str, Any]:
+            if project.get("entry") != "script":
+                raise DirectorError("只有链 2（已有剧本）可以跳过体检", "DIRECTOR_SCRIPT_CHECK_NA")
+            now = time.strftime("%Y-%m-%dT%H:%M:%S")
+            project["scriptCheck"] = {"status": "skipped", "at": now, "by": "user", "issues": []}
+            project.setdefault("stages", {})["script"] = "done"
+            return project
+
+        return self.store.update(project_id, mutate)
 
     # -- assets ---------------------------------------------------------
     def start_assets(self, project_id: str, asset_id: str = "") -> dict[str, Any]:
