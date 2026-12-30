@@ -85,6 +85,8 @@ def _setup_asset(release: dict[str, Any], latest: str) -> dict[str, Any] | None:
     do nothing or install the wrong product.
     """
     wanted = f"{SETUP_PREFIX}{latest}.exe".lower()
+    legacy_wanted = f"{LEGACY_SETUP_PREFIX}{latest}.exe".lower()
+    legacy_match: dict[str, Any] | None = None
     fallback: dict[str, Any] | None = None
     for asset in release.get("assets") or []:
         name = str(asset.get("name") or "")
@@ -99,6 +101,8 @@ def _setup_asset(release: dict[str, Any], latest: str) -> dict[str, Any] | None:
         }
         if lower == wanted:
             return item
+        if lower == legacy_wanted:
+            legacy_match = item
         version_in_name = re.search(r"(\d+\.\d+\.\d+)", name)
         if version_in_name and version_in_name.group(1) != latest:
             # Never offer a differently-versioned installer as "the latest"
@@ -106,7 +110,7 @@ def _setup_asset(release: dict[str, Any], latest: str) -> dict[str, Any] | None:
             continue
         if fallback is None:
             fallback = item
-    return fallback
+    return legacy_match or fallback
 
 
 def _registered_install_dir() -> str:
