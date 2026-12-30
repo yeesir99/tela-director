@@ -101,13 +101,13 @@ def _setup_asset(release: dict[str, Any], latest: str) -> dict[str, Any] | None:
         }
         if lower == wanted:
             return item
-        if lower == legacy_wanted:
-            legacy_match = item
         version_in_name = re.search(r"(\d+\.\d+\.\d+)", name)
         if version_in_name and version_in_name.group(1) != latest:
             # Never offer a differently-versioned installer as "the latest"
             # (e.g. a release that only attached the previous build).
             continue
+        if lower == legacy_wanted:
+            legacy_match = item
         if fallback is None:
             fallback = item
     return legacy_match or fallback
