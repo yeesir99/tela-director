@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from app import paths
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_packaging_metadata_uses_tela_director_names() -> None:
+    assert (ROOT / "TelaDirector.spec").is_file()
+    assert not (ROOT / "TelaDesktop.spec").exists()
+    assert (ROOT / "installer" / "TelaDirector.exe.config").is_file()
+    assert not (ROOT / "installer" / "TelaDesktop.exe.config").exists()
+
+    spec = (ROOT / "TelaDirector.spec").read_text(encoding="utf-8")
+    assert 'name="TelaDirector"' in spec
+    version_info = (ROOT / "installer" / "version_info.txt").read_text(encoding="utf-8")
+    assert "TelaDirector.exe" in version_info
+    assert "TelaDirector" in version_info
+
+
+def test_installer_migrates_old_name_without_changing_registry_identity() -> None:
+    installer = (ROOT / "installer" / "installer.nsi").read_text(encoding="utf-8-sig")
+    assert '!define APP_NAME       "TelaDirector"' in installer
+    assert '!define APP_ID         "TelaStudio"' in installer
+    assert '!define APP_EXE        "TelaDirector.exe"' in installer
+    assert '!define PREVIOUS_APP_EXE  "TelaDesktop.exe"' in installer
+    assert 'InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"' in installer
+    assert 'OutFile "..\\dist\\TelaDirector-Setup-${APP_VERSION}.exe"' in installer
+
+
+def test_build_script_outputs_tela_director_but_cleans_previous_dist() -> None:
+    build = (ROOT / "build.ps1").read_text(encoding="utf-8-sig")
+    assert '"TelaDirector"' in build
+    assert '"TelaDirector.exe"' in build
+    assert 'Join-Path $Dist "TelaDesktop"' in build
