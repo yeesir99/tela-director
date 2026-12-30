@@ -13,7 +13,7 @@ llama.cpp / FFmpeg，以及**你主动使用云端提示词助手 / 素材理解
 
 | | |
 | --- | --- |
-| 当前版本 | **`0.21.0`**（2026-12-28），发布包见 [GitHub Releases](https://github.com/yeesir99/tela-director/releases/latest) |
+| 当前版本 | **`0.21.3`**（2026-12-30），发布包见 [GitHub Releases](https://github.com/yeesir99/tela-director/releases/latest) |
 | 平台 | Windows 10/11 x64，NVIDIA RTX 20/30/40/50 系与 GTX 16 系（`sm_75` / `sm_86` / `sm_89` / `sm_120` / `sm_121`）；`sm_75` 需用 tela 源码自编译含 75 内核的引擎 |
 | 形态 | 单实例桌面进程，WebView2 窗口 + 本地 FastAPI，SPA 与 API 同源 |
 | 许可 | 本项目 Apache-2.0；tela 引擎与其模型权重另有协议，见[协议与上游依赖](#协议与上游依赖) |
