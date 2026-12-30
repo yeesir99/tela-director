@@ -167,9 +167,9 @@ jobs:
           $uninstaller = Join-Path $installDir 'Uninstall.exe'
           if (-not (Test-Path $uninstaller)) { throw 'Uninstaller missing after install' }
           Write-Host "Starting silent data-preserving uninstall from $uninstaller"
-          # The uninstaller restores $INSTDIR from HKCU\\Software\\TelaStudio
+          # The uninstaller restores $INSTDIR from HKCU\Software\TelaStudio
           # in un.onInit; verify the registered shell commands before exercising /S.
-          $uninstallKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TelaStudio'
+          $uninstallKey = 'HKCU:\Software\Microsoft\\Windows\CurrentVersion\Uninstall\\TelaStudio'
           $uninstallValues = Get-ItemProperty -Path $uninstallKey
           $expectedQuietUninstall = '"{0}" /S' -f $uninstaller
           $expectedUninstall = '"{0}"' -f $uninstaller
