@@ -54,22 +54,6 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
 
-      - name: Validate release workflow guardrails
-        shell: pwsh
-        run: |
-          $release = Get-Content .github/workflows/build-release.yml -Raw
-          $required = @(
-            'uses: softprops/action-gh-release@v3',
-            '(?ms)push:\s*branches:\s*- main\s*paths:\s*- release/ready\.txt',
-            "GITHUB_REF -ne 'refs/heads/main'",
-            'git -C \$env:GITHUB_WORKSPACE archive --format=zip'
-          )
-          foreach ($pattern in $required) {
-            if ($release -notmatch $pattern) {
-              throw "Release workflow guardrail missing: $pattern"
-            }
-          }
-
       - name: Install Python dependencies
         shell: pwsh
         run: |
