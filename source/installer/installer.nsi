@@ -225,9 +225,9 @@ td_previous_app_checked:
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${APP_PUBLISHER}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
-  ; NSIS otherwise runs a temporary copy and points $INSTDIR at %TEMP%.
-  WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe" _?=$INSTDIR'
-  WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S _?=$INSTDIR'
+  ; The uninstaller reads this key in un.onInit after NSIS relocates itself to %TEMP%.
+  WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
@@ -378,6 +378,17 @@ td_delete_app_exe_done:
 SectionEnd
 
 Function un.onInit
+  ; NSIS runs a temporary copy of the uninstaller. Restore the real install root
+  ; from the stable registry identity before any Delete/RMDir instruction executes.
+  ReadRegStr $INSTDIR HKCU "${APP_KEY}" "InstallDir"
+  StrCmp $INSTDIR "" un_missing_install_dir
+  Goto un_have_install_dir
+un_missing_install_dir:
+  IfSilent un_abort_missing_install_dir
+  MessageBox MB_ICONSTOP "无法读取安装目录，已取消卸载以避免误删其他目录。"
+un_abort_missing_install_dir:
+  Abort
+un_have_install_dir:
   ; 静默卸载（/S）不弹确认框
   IfSilent +3
   MessageBox MB_ICONQUESTION|MB_YESNO "确定要卸载 ${APP_NAME} 吗？" IDYES +2
