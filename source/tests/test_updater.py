@@ -77,6 +77,16 @@ def test_setup_asset_prefers_exact_version_and_ignores_zips() -> None:
     assert len(asset["sha256"]) == 64
 
 
+def test_setup_asset_accepts_previous_teladesktop_installer_name() -> None:
+    release = make_release(version="0.8.0")
+    release["assets"][0]["name"] = "TelaDesktop-Setup-0.8.0.exe"
+
+    asset = _setup_asset(release, "0.8.0")
+
+    assert asset is not None
+    assert asset["name"] == "TelaDesktop-Setup-0.8.0.exe"
+
+
 def test_release_public_marks_newer_and_exposes_installability(tmp_path: Path) -> None:
     updater = make_updater(tmp_path)
     public = updater.release_public(make_release())
