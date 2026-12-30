@@ -46,6 +46,10 @@ RequestExecutionLevel user
 !define WEBVIEW2_KEY   "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define WEBVIEW2_URL   "https://developer.microsoft.com/microsoft-edge/webview2/"
 
+; Set only for a one-time upgrade from an older executable name. New-version
+; self-updates are relaunched by their own update helper and must not double-start.
+Var PreviousAppInstalled
+
 ; 资源目录（相对于 installer\installer.nsi）
 !define ASSETS         "assets"
 
@@ -182,6 +186,14 @@ Section "核心文件 (必需)" SecCore
   SetOutPath "$INSTDIR"
   SetOverwrite on
 
+  StrCpy $PreviousAppInstalled "0"
+  IfFileExists "$INSTDIR\${PREVIOUS_APP_EXE}" td_previous_app_found
+  IfFileExists "$INSTDIR\${LEGACY_EXE}" td_previous_app_found
+  Goto td_previous_app_checked
+td_previous_app_found:
+  StrCpy $PreviousAppInstalled "1"
+td_previous_app_checked:
+
   ; 停止旧版进程，防止原地升级时旧 exe / log 文件被占用。
   ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${PREVIOUS_APP_EXE} /T' $0
   ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${APP_EXE} /T' $0
@@ -293,6 +305,7 @@ FunctionEnd
 Function .onInstSuccess
   IfSilent td_inst_success_silent td_inst_success_done
 td_inst_success_silent:
+  StrCmp $PreviousAppInstalled "1" 0 td_inst_success_done
   Exec '"$INSTDIR\${APP_EXE}"'
 td_inst_success_done:
 FunctionEnd
