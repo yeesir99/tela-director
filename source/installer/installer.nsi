@@ -1,11 +1,11 @@
-﻿; Tela Desktop —— NSIS 安装脚本
+﻿; TelaDirector —— NSIS 安装脚本
 ;
 ; 用法（由 build.ps1 调用）：
 ;   makensis /DAPP_VERSION=0.21.0 /DAPP_VERSION4=0.21.0.0 installer.nsi
 ;
 ; 说明：
-;   - 新安装默认装到 %LOCALAPPDATA%\TelaDesktop；APP_ID 仍为 TelaStudio（注册表/升级身份），
-;     已安装用户由 InstallDirRegKey 沿用原目录，不丢失 config/jobs/library/logs；
+;   - 新安装默认装到 %LOCALAPPDATA%\TelaDirector；APP_ID 仍为 TelaStudio（稳定升级身份）；
+;     TelaDesktop 老用户由 InstallDirRegKey 沿用原目录，不迁移/丢失 config/jobs/library/logs；
 ;   - 安装前检测 WebView2 Runtime；缺失时尝试运行 assets 下的离线安装包，
 ;     没有离线包则提示用户下载（应用仍可用 --browser 模式启动）；
 ;   - 若 build\payload\engines\tela 存在，则提供“内置 tela 引擎”可选组件；
@@ -31,10 +31,12 @@ RequestExecutionLevel user
 !endif
 
 ; ---------- 基本信息 ----------
-!define APP_NAME       "Tela Desktop"
+!define APP_NAME       "TelaDirector"
 !define APP_ID         "TelaStudio"
-!define APP_PUBLISHER  "Tela Desktop Project"
-!define APP_EXE        "TelaDesktop.exe"
+!define APP_PUBLISHER  "TelaDirector Project"
+!define APP_EXE        "TelaDirector.exe"
+!define PREVIOUS_APP_EXE  "TelaDesktop.exe"
+!define PREVIOUS_APP_NAME "Tela Desktop"
 ; Pre-rename binary/shortcut names, removed on install and uninstall so an
 ; in-place upgrade does not leave a second, stale executable behind.
 !define LEGACY_EXE     "TelaStudio.exe"
@@ -49,8 +51,8 @@ RequestExecutionLevel user
 
 Name "${APP_NAME} ${APP_VERSION}"
 BrandingText "${APP_NAME} ${APP_VERSION}"
-OutFile "..\dist\TelaDesktop-Setup-${APP_VERSION}.exe"
-InstallDir "$LOCALAPPDATA\TelaDesktop"
+OutFile "..\dist\TelaDirector-Setup-${APP_VERSION}.exe"
+InstallDir "$LOCALAPPDATA\TelaDirector"
 InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"
 ShowInstDetails show
 ShowUninstDetails show
@@ -180,10 +182,22 @@ Section "核心文件 (必需)" SecCore
   SetOutPath "$INSTDIR"
   SetOverwrite on
 
-  ; 应用本体（PyInstaller onedir 输出）
-  File /r "..\dist\TelaDesktop\*.*"
+  ; 停止旧版进程，防止原地升级时旧 exe / log 文件被占用。
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${PREVIOUS_APP_EXE} /T' $0
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${APP_EXE} /T' $0
 
-  ; 旧版可执行文件与快捷方式（原地升级时清理）
+  ; 应用本体（PyInstaller onedir 输出）
+  File /r "..\dist\TelaDirector\*.*"
+
+  ; 删除前一代 TelaDesktop 文件与快捷方式；保留 TelaStudio 注册表升级身份和用户数据。
+  Delete "$INSTDIR\${PREVIOUS_APP_EXE}"
+  Delete "$INSTDIR\TelaDesktop.exe.config"
+  Delete "$DESKTOP\${PREVIOUS_APP_NAME}.lnk"
+  Delete "$SMPROGRAMS\${PREVIOUS_APP_NAME}\${PREVIOUS_APP_NAME}.lnk"
+  Delete "$SMPROGRAMS\${PREVIOUS_APP_NAME}\卸载 ${PREVIOUS_APP_NAME}.lnk"
+  RMDir "$SMPROGRAMS\${PREVIOUS_APP_NAME}"
+
+  ; 清理更早 Tela Studio 版本遗留的文件与快捷方式。
   Delete "$INSTDIR\${LEGACY_EXE}"
   Delete "$DESKTOP\${LEGACY_NAME}.lnk"
   Delete "$SMPROGRAMS\${LEGACY_NAME}\${LEGACY_NAME}.lnk"
@@ -274,15 +288,21 @@ FunctionEnd
 
 ; ---------- 卸载 ----------
 Section "Uninstall"
-  ; 结束正在运行的程序
+  ; 结束新版本及两个历史命名版本的进程。
   ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${APP_EXE} /T' $0
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${PREVIOUS_APP_EXE} /T' $0
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM ${LEGACY_EXE} /T' $0
 
   ; 快捷方式
   Delete "$DESKTOP\${APP_NAME}.lnk"
+  Delete "$DESKTOP\${PREVIOUS_APP_NAME}.lnk"
   Delete "$DESKTOP\${LEGACY_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\卸载 ${APP_NAME}.lnk"
   RMDir "$SMPROGRAMS\${APP_NAME}"
+  Delete "$SMPROGRAMS\${PREVIOUS_APP_NAME}\${PREVIOUS_APP_NAME}.lnk"
+  Delete "$SMPROGRAMS\${PREVIOUS_APP_NAME}\卸载 ${PREVIOUS_APP_NAME}.lnk"
+  RMDir "$SMPROGRAMS\${PREVIOUS_APP_NAME}"
   Delete "$SMPROGRAMS\${LEGACY_NAME}\${LEGACY_NAME}.lnk"
   Delete "$SMPROGRAMS\${LEGACY_NAME}\卸载 ${LEGACY_NAME}.lnk"
   RMDir "$SMPROGRAMS\${LEGACY_NAME}"
@@ -308,6 +328,8 @@ Section "Uninstall"
     ; llama.cpp / FFmpeg 是应用托管下载的二进制，可重新安装；配置/任务/作品/日志保留。
     RMDir /r "$INSTDIR\tools"
     Delete "$INSTDIR\${APP_EXE}"
+    Delete "$INSTDIR\${PREVIOUS_APP_EXE}"
+    Delete "$INSTDIR\TelaDesktop.exe.config"
     Delete "$INSTDIR\${LEGACY_EXE}"
     Delete "$INSTDIR\Uninstall.exe"
     ; 没有需要保留的数据时顺手删掉空目录。
