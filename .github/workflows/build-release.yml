@@ -1,4 +1,4 @@
-name: Build TelaDesktop Release
+name: Build TelaDirector Release
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
           $patchFile = Join-Path $tmp 'upgrade.patch'
           $deltaFile = Join-Path $env:GITHUB_WORKSPACE 'release\upgrade-0.21.3.patch'
           $deltaLf = Join-Path $tmp 'upgrade-0.21.3.patch'
-          $combinedPatch = Join-Path $tmp 'TelaDesktop-0.21.3.patch'
+          $combinedPatch = Join-Path $tmp 'TelaDirector-0.21.3.patch'
           $upstreamTar = Join-Path $tmp 'upstream.tar.gz'
           $srcDir = Join-Path $tmp 'src'
           $deltaText = [IO.File]::ReadAllText($deltaFile).Replace("`r`n","`n").Replace("`r","`n")
@@ -67,7 +67,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add source
-          git commit -m 'chore: publish TelaDesktop 0.21.3 source snapshot' || Write-Host 'source unchanged'
+          git commit -m 'chore: publish TelaDirector 0.21.3 source snapshot' || Write-Host 'source unchanged'
           git push
           "TELA_SRC=$srcDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "TELA_PATCH=$combinedPatch" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -110,21 +110,21 @@ jobs:
             $_ | Out-String | Add-Content $log
             throw
           }
-          $setup = Join-Path $src 'dist\TelaDesktop-Setup-0.21.3.exe'
+          $setup = Join-Path $src 'dist\TelaDirector-Setup-0.21.3.exe'
           Copy-Item $setup $env:TELASTUDIO_RELEASE_DIR -Force
-          $zip = Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDesktop-0.21.3-source.zip'
+          $zip = Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDirector-0.21.3-source.zip'
           Compress-Archive -Path (Join-Path $src '*') -DestinationPath $zip -Force
-          Copy-Item $env:TELA_PATCH (Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDesktop-0.21.3.patch') -Force
+          Copy-Item $env:TELA_PATCH (Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDirector-0.21.3.patch') -Force
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.21.3
-          name: TelaDesktop 0.21.3 · 修复版（H3 导演台完整版）
+          name: TelaDirector 0.21.3 · 修复版（H3 导演台完整版）
           body_path: release/notes-0.21.3.md
           overwrite_files: true
           files: |
-            release-out/TelaDesktop-Setup-0.21.3.exe
-            release-out/TelaDesktop-0.21.3-source.zip
-            release-out/TelaDesktop-0.21.3.patch
+            release-out/TelaDirector-Setup-0.21.3.exe
+            release-out/TelaDirector-0.21.3-source.zip
+            release-out/TelaDirector-0.21.3.patch
           fail_on_unmatched_files: true
