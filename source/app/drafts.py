@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,23 @@ DRAFT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 # Windows reserves these device names for any extension.
 RESERVED = {"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "lpt1", "lpt2", "lpt3"}
 MAX_SPEC_BYTES = 2 * 1024 * 1024
+
+_SAVE_EPOCH_LOCK = threading.Lock()
+_LAST_SAVED_EPOCH = 0.0
+
+
+def _next_saved_epoch(previous: Any = 0.0) -> float:
+    """Return a strictly increasing epoch even on coarse-resolution clocks."""
+    global _LAST_SAVED_EPOCH
+    try:
+        prior = float(previous or 0.0)
+    except (TypeError, ValueError, OverflowError):
+        prior = 0.0
+    with _SAVE_EPOCH_LOCK:
+        value = max(time.time(), prior + 0.000001, _LAST_SAVED_EPOCH + 0.000001)
+        _LAST_SAVED_EPOCH = value
+        return value
+
 
 
 class DraftError(ValueError):
@@ -121,7 +139,7 @@ class DraftStore:
             "spec": spec,
             "createdAt": str(existing.get("createdAt") or "") or stamp,
             "updatedAt": stamp,
-            "savedAtEpoch": time.time(),
+            "savedAtEpoch": _next_saved_epoch(existing.get("savedAtEpoch")),
         }
         atomic_write_json(path, payload)
         return {
