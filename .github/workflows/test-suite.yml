@@ -167,9 +167,11 @@ jobs:
           $uninstaller = Join-Path $installDir 'Uninstall.exe'
           if (-not (Test-Path $uninstaller)) { throw 'Uninstaller missing after install' }
           Write-Host "Starting silent data-preserving uninstall from $uninstaller"
-          # _?= pins $INSTDIR to the real install root and prevents NSIS from
-          # relocating the uninstaller to %TEMP% (which would make it delete the wrong tree).
-          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S', "_?=$installDir") -PassThru
+          # The uninstaller restores $INSTDIR from HKCU\\Software\\TelaStudio
+          # in un.onInit, so exercise the exact registered silent-uninstall entry point.
+          $quietUninstall = (Get-ItemProperty -Path $registryPath -Name InstallDir).InstallDir
+          if ($quietUninstall -ne $installDir) { throw "Unexpected registered install root: $quietUninstall" }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S') -PassThru
           if (-not $uninstall.WaitForExit(300000)) {
             Stop-Process -Id $uninstall.Id -Force -ErrorAction SilentlyContinue
             throw 'Silent uninstall exceeded the 5-minute timeout'
