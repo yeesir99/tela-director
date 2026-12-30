@@ -1,0 +1,57 @@
+name: Python and H3 Regression Suite
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "source/**"
+      - "scripts/**"
+      - "examples/**"
+      - ".github/workflows/test-suite.yml"
+  pull_request:
+    paths:
+      - "source/**"
+      - "scripts/**"
+      - "examples/**"
+      - ".github/workflows/test-suite.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: Full Python test suite
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            source/requirements.txt
+            source/requirements-dev.txt
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r source/requirements.txt
+          python -m pip install -r source/requirements-dev.txt
+
+      - name: Run the full pytest suite
+        working-directory: source
+        run: python -m pytest -q
+
+      - name: Run standalone dialogue CLI tests
+        run: python -m unittest discover -s scripts -p "test_*.py"
+
+      - name: Run the 41 H3 lint regression fixtures
+        working-directory: source/resources/skills/forest-laoli-h3/scripts/tests
+        run: python run_tests.py
