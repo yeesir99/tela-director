@@ -1,7 +1,0 @@
-Exception: D:\a\_temp\tela-build\src\build.ps1:157
-Line |
- 157 |          throw "pnpm install 失败（退出码 $installExit）"
-     |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-     | pnpm install 失败（退出码 1）
-
-

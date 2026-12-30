@@ -1,1 +1,0 @@
-![赞赏](docs/sponsor.png)
