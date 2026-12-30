@@ -575,9 +575,14 @@ class DirectorService:
             for item in (project.get("assets") or {}).get("items") or []:
                 if isinstance(item, dict) and str(item.get("id")) == asset_id:
                     image_patch = patch.get("image")
-                    item.update({key: value for key, value in patch.items() if key != "image"})
+                    for key in ("status", "error"):
+                        if key in patch:
+                            item[key] = patch[key]
                     if isinstance(image_patch, dict):
-                        item.setdefault("image", {}).update(image_patch)
+                        image = item.setdefault("image", {})
+                        for key in ("raw", "path", "width", "height"):
+                            if key in image_patch:
+                                image[key] = image_patch[key]
                     break
             return project
 
