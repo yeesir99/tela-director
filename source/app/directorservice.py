@@ -626,35 +626,40 @@ class DirectorService:
         with self._lock:
             if self._thread and self._thread.is_alive():
                 raise DirectorError("已有导演任务在进行", "DIRECTOR_BUSY")
-            project = self.store.load(project_id)
-            self._require_g0(project)
-            if str((project.get("stages") or {}).get("compile") or "") != "confirmed":
-                raise DirectorError("请先确认提示词阶段", "DIRECTOR_SHOTS_NOT_CONFIRMED")
-            shots = [s for s in project.get("shots") or [] if isinstance(s, dict)]
-            if not shots:
-                raise DirectorError("还没有分镜段", "DIRECTOR_SHOTS_EMPTY")
-            g0 = project.get("g0") if isinstance(project.get("g0"), dict) else {}
-            model_tier = str(g0.get("modelTier") or "H3")
-            for shot in shots:
-                if not str((shot.get("prompt") or {}).get("text") or "").strip():
-                    raise DirectorError(f"第 {shot.get('index')} 段提示词为空", "DIRECTOR_SHOT_PROMPT_EMPTY")
-                if (shot.get("prompt") or {}).get("stale"):
-                    raise DirectorError(f"第 {shot.get('index')} 段提示词已过期，请重编", "DIRECTOR_PROMPT_STALE")
-                directorspec.render_frames(float(shot.get("durationS") or 0), model_tier=model_tier)
-                self._resolve_shot_refs(project, shot)
-            if any(str(s.get("status") or "") == "succeeded" for s in shots):
-                raise DirectorError("已有分镜生成完成，如需重跑请先重置渲染", "DIRECTOR_RENDER_LOCKED")
-            try:
-                self.store.output_media_dir(project_id, "shots")
-            except OSError as exc:
-                raise DirectorError("无法创建输出目录", "DIRECTOR_OUTPUT_UNWRITABLE", str(exc)) from exc
-            for shot in shots:
-                if str(shot.get("status") or "") in {"queued", "rendering", "interrupted"}:
-                    shot["status"] = "pending"
-                    shot["jobId"] = ""
-                    shot["error"] = ""
-            project.setdefault("stages", {})["render"] = "running"
-            self.store.save(project)
+
+            def prepare(project: dict[str, Any]) -> dict[str, Any]:
+                # Revalidate the latest project and set the running state in one
+                # transaction so a concurrent PATCH cannot be overwritten.
+                self._require_g0(project)
+                if str((project.get("stages") or {}).get("compile") or "") != "confirmed":
+                    raise DirectorError("请先确认提示词阶段", "DIRECTOR_SHOTS_NOT_CONFIRMED")
+                shots = [s for s in project.get("shots") or [] if isinstance(s, dict)]
+                if not shots:
+                    raise DirectorError("还没有分镜段", "DIRECTOR_SHOTS_EMPTY")
+                g0 = project.get("g0") if isinstance(project.get("g0"), dict) else {}
+                model_tier = str(g0.get("modelTier") or "H3")
+                for shot in shots:
+                    if not str((shot.get("prompt") or {}).get("text") or "").strip():
+                        raise DirectorError(f"第 {shot.get('index')} 段提示词为空", "DIRECTOR_SHOT_PROMPT_EMPTY")
+                    if (shot.get("prompt") or {}).get("stale"):
+                        raise DirectorError(f"第 {shot.get('index')} 段提示词已过期，请重编", "DIRECTOR_PROMPT_STALE")
+                    directorspec.render_frames(float(shot.get("durationS") or 0), model_tier=model_tier)
+                    self._resolve_shot_refs(project, shot)
+                if any(str(s.get("status") or "") == "succeeded" for s in shots):
+                    raise DirectorError("已有分镜生成完成，如需重跑请先重置渲染", "DIRECTOR_RENDER_LOCKED")
+                try:
+                    self.store.output_media_dir(project_id, "shots")
+                except OSError as exc:
+                    raise DirectorError("无法创建输出目录", "DIRECTOR_OUTPUT_UNWRITABLE", str(exc)) from exc
+                for shot in shots:
+                    if str(shot.get("status") or "") in {"queued", "rendering", "interrupted"}:
+                        shot["status"] = "pending"
+                        shot["jobId"] = ""
+                        shot["error"] = ""
+                project.setdefault("stages", {})["render"] = "running"
+                return project
+
+            project = self.store.update(project_id, prepare)
             self._active_id = project_id
             self._stage = "render"
             self._cancel.clear()
@@ -696,8 +701,11 @@ class DirectorService:
                     break
             project = self.store.load(project_id)
             if self._cancel.is_set():
-                project.setdefault("stages", {})["render"] = "done"
-                self.store.save(project)
+                def mark_cancelled(current: dict[str, Any]) -> dict[str, Any]:
+                    current.setdefault("stages", {})["render"] = "done"
+                    return current
+
+                self.store.update(project_id, mark_cancelled)
                 return
             if error:
                 self._fail_stage(project_id, "render", error)
@@ -810,9 +818,12 @@ class DirectorService:
                 concat_path.unlink()
             except OSError:
                 pass
-        project["final"] = {"status": "done", "path": str(final_path), "concatPath": str(final_path)}
-        project.setdefault("stages", {})["render"] = "done"
-        project = self.store.save(project)
+        def finalize(current: dict[str, Any]) -> dict[str, Any]:
+            current["final"] = {"status": "done", "path": str(final_path), "concatPath": str(final_path)}
+            current.setdefault("stages", {})["render"] = "done"
+            return current
+
+        project = self.store.update(project_id, finalize)
         self._emit(project_id, "render", "done", message="成片已合成")
         return project
 
@@ -846,49 +857,57 @@ class DirectorService:
                     self.runner.cancel(job_id)
                 except Exception:  # noqa: BLE001
                     log.warning("could not cancel director job %s", job_id, exc_info=True)
-        project = self.store.load(project_id)
-        if not active:
+        if active:
+            return self.store.load(project_id)
+
+        def mark_stopped(project: dict[str, Any]) -> dict[str, Any]:
             project.setdefault("stages", {})["render"] = "done"
             for shot in project.get("shots") or []:
                 if str(shot.get("status") or "") in {"queued", "rendering"}:
                     shot["status"] = "interrupted"
-            self.store.save(project)
-        return project
+            return project
+
+        return self.store.update(project_id, mark_stopped)
 
     def reset_render(self, project_id: str) -> dict[str, Any]:
         with self._lock:
             if self._thread and self._thread.is_alive():
                 raise DirectorError("正在生成，暂不能重置", "DIRECTOR_BUSY")
-        project = self.store.load(project_id)
-        for shot in project.get("shots") or []:
-            if isinstance(shot, dict):
-                shot["status"] = "pending"
-                shot["jobId"] = ""
-                shot["rawPath"] = ""
-                shot["videoPath"] = ""
-                shot["error"] = ""
-        project["final"] = {"status": "", "path": "", "concatPath": ""}
-        project.setdefault("stages", {})["render"] = "idle"
-        render = dict(project.get("render") or {})
-        render["locked"] = False
-        project["render"] = normalize_render(render)
-        return self.store.save(project)
+
+        def reset(project: dict[str, Any]) -> dict[str, Any]:
+            for shot in project.get("shots") or []:
+                if isinstance(shot, dict):
+                    shot["status"] = "pending"
+                    shot["jobId"] = ""
+                    shot["rawPath"] = ""
+                    shot["videoPath"] = ""
+                    shot["error"] = ""
+            project["final"] = {"status": "", "path": "", "concatPath": ""}
+            project.setdefault("stages", {})["render"] = "idle"
+            render = dict(project.get("render") or {})
+            render["locked"] = False
+            project["render"] = normalize_render(render)
+            return project
+
+        return self.store.update(project_id, reset)
 
     def regenerate_shot(self, project_id: str, index: int) -> dict[str, Any]:
-        project = self.store.load(project_id)
-        target = next(
-            (s for s in project.get("shots") or [] if isinstance(s, dict) and int(s.get("index") or 0) == index),
-            None,
-        )
-        if target is None:
-            raise DirectorError(f"分镜段 {index} 不存在", "DIRECTOR_SHOT_NOT_FOUND")
-        target["status"] = "pending"
-        target["jobId"] = ""
-        target["rawPath"] = ""
-        target["videoPath"] = ""
-        target["error"] = ""
-        target["attempts"] = 0
-        self.store.save(project)
+        def reset_shot(project: dict[str, Any]) -> dict[str, Any]:
+            target = next(
+                (s for s in project.get("shots") or [] if isinstance(s, dict) and int(s.get("index") or 0) == index),
+                None,
+            )
+            if target is None:
+                raise DirectorError(f"分镜段 {index} 不存在", "DIRECTOR_SHOT_NOT_FOUND")
+            target["status"] = "pending"
+            target["jobId"] = ""
+            target["rawPath"] = ""
+            target["videoPath"] = ""
+            target["error"] = ""
+            target["attempts"] = 0
+            return project
+
+        self.store.update(project_id, reset_shot)
         return self.start_render(project_id)
 
     # -- feed export ----------------------------------------------------
@@ -945,10 +964,19 @@ class DirectorService:
             time.sleep(POLL_INTERVAL_S)
 
     def _patch_shot(self, project_id: str, index: int, shot: dict[str, Any]) -> dict[str, Any]:
+        # Merge only render-owned fields so an old worker snapshot cannot replace
+        # a title, prompt, dialogue, or other data edited through the API.
+        render_fields = (
+            "status", "jobId", "error", "attempts", "generationFrames",
+            "keepFrames", "rawPath", "videoPath",
+        )
+
         def mutate(project: dict[str, Any]) -> dict[str, Any]:
             for item in project.get("shots") or []:
                 if isinstance(item, dict) and int(item.get("index") or 0) == index:
-                    item.update(shot)
+                    for key in render_fields:
+                        if key in shot:
+                            item[key] = shot[key]
                     break
             return project
 
@@ -956,11 +984,13 @@ class DirectorService:
 
     def _fail_stage(self, project_id: str, stage: str, message: str) -> None:
         try:
-            project = self.store.load(project_id)
-            project.setdefault("stages", {})[stage] = "failed"
-            if stage == "render":
-                project["final"] = {"status": "failed", "path": "", "concatPath": "", "error": message}
-            self.store.save(project)
+            def mark_failed(project: dict[str, Any]) -> dict[str, Any]:
+                project.setdefault("stages", {})[stage] = "failed"
+                if stage == "render":
+                    project["final"] = {"status": "failed", "path": "", "concatPath": "", "error": message}
+                return project
+
+            self.store.update(project_id, mark_failed)
         except Exception:  # noqa: BLE001
             log.warning("could not persist failed director stage %s", project_id, exc_info=True)
 
