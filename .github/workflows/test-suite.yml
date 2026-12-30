@@ -24,7 +24,7 @@ jobs:
   pytest:
     name: Full Python test suite
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -73,3 +73,33 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
         run: python run_tests.py
+
+      - name: Install Windows packaging tools
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller
+          choco install nsis -y --no-progress
+
+      - name: Build TelaDirector executable and installer
+        working-directory: source
+        shell: pwsh
+        env:
+          TELADIRECTOR_RELEASE_DIR: ${{ runner.temp }}\TelaDirector-release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\build.ps1 -Version 0.21.3 -KeepApp
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 exited with $LASTEXITCODE" }
+
+          $exe = Join-Path $PWD 'dist\TelaDirector\TelaDirector.exe'
+          $setup = Join-Path $PWD 'dist\TelaDirector-Setup-0.21.3.exe'
+          if (-not (Test-Path $exe)) { throw "Missing executable: $exe" }
+          if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
+
+          $productName = (Get-Item $exe).VersionInfo.ProductName
+          if ($productName -ne 'TelaDirector') {
+            throw "Unexpected ProductName in TelaDirector.exe: $productName"
+          }
+
+          $config = Join-Path $PWD 'dist\TelaDirector\TelaDirector.exe.config'
+          if (-not (Test-Path $config)) { throw "Missing TelaDirector.exe.config" }
+          Write-Host "Built TelaDirector.exe and TelaDirector-Setup-0.21.3.exe successfully."
