@@ -31,6 +31,10 @@ class TestDialogueDiff(unittest.TestCase):
         self.assertEqual(rows[0]["coverage"], 0.0)
         self.assertEqual(rows[0]["status"], "MISSING")
 
+    def test_short_dialogue_can_match_inside_a_longer_feed_utterance(self):
+        rows = dd.compare_lines(["好。"], ["好的，我明白了。"], 0.85, 0.5)
+        self.assertEqual(rows[0]["status"], "PASS")
+
     def test_repeated_ngrams_require_repeated_occurrences(self):
         planned = dd.normalize("你到底想要" * 4)
         actual = dd.normalize("你到底想要")
