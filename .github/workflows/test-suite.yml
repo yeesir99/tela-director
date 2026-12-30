@@ -150,10 +150,20 @@ jobs:
           $installedVersion = (Get-ItemProperty -Path $registryPath -Name Version).Version
           if ($installedVersion -ne '0.21.4') { throw "Unexpected installed version: $installedVersion" }
 
-          # The one-time migration launches the app; stop it before uninstall.
-          Get-Process -Name 'TelaDirector' -ErrorAction SilentlyContinue |
-            Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
+          # The one-time migration launches the app; stop it and wait until the
+          # process has actually exited before checking file deletion on Windows.
+          $deadline = [DateTime]::UtcNow.AddSeconds(30)
+          do {
+            $running = @(Get-Process -Name 'TelaDirector' -ErrorAction SilentlyContinue)
+            if ($running.Count -eq 0) { break }
+            $running | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 250
+          } while ([DateTime]::UtcNow -lt $deadline)
+          $running = @(Get-Process -Name 'TelaDirector' -ErrorAction SilentlyContinue)
+          if ($running.Count -gt 0) {
+            throw "TelaDirector remained running before uninstall: $($running.Id -join ', ')"
+          }
+          Start-Sleep -Seconds 1
           $uninstaller = Join-Path $installDir 'Uninstall.exe'
           if (-not (Test-Path $uninstaller)) { throw 'Uninstaller missing after install' }
           Write-Host "Starting silent data-preserving uninstall from $uninstaller"
