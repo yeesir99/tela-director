@@ -73,7 +73,7 @@ jobs:
             ForEach-Object { Add-Content (Join-Path $out 'SHA256SUMS.txt') "$($_.Hash)  TelaDirector-0.21.4-source.zip" }
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v0.21.4
           target_commitish: main
