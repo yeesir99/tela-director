@@ -38,6 +38,22 @@ jobs:
             source/requirements.txt
             source/requirements-dev.txt
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install pnpm
+        shell: pwsh
+        run: npm install --global pnpm@10.34.10
+
+      - name: Build the frontend for SPA tests
+        working-directory: source/web
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
       - name: Install Python dependencies
         shell: pwsh
         run: |
