@@ -119,3 +119,43 @@ jobs:
           $config = Join-Path $PWD 'dist\TelaDirector\TelaDirector.exe.config'
           if (-not (Test-Path $config)) { throw "Missing TelaDirector.exe.config" }
           Write-Host "Built TelaDirector.exe and TelaDirector-Setup-0.21.4.exe successfully."
+
+      - name: Smoke test silent install, legacy upgrade, and data-preserving uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $PWD 'source\dist\TelaDirector-Setup-0.21.4.exe'
+          if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
+
+          # Simulate an existing TelaDesktop installation at the registry-recorded path.
+          $installDir = Join-Path $env:RUNNER_TEMP 'TelaDesktop-Legacy-Install'
+          $configDir = Join-Path $installDir 'config'
+          New-Item -ItemType Directory -Path $configDir -Force | Out-Null
+          Set-Content -Path (Join-Path $installDir 'TelaDesktop.exe') -Value 'legacy placeholder'
+          $sentinel = Join-Path $configDir 'acceptance-sentinel.txt'
+          Set-Content -Path $sentinel -Value 'preserve user data during upgrade and uninstall'
+          $registryPath = 'HKCU:\Software\TelaStudio'
+          New-Item -Path $registryPath -Force | Out-Null
+          New-ItemProperty -Path $registryPath -Name InstallDir -PropertyType String -Value $installDir -Force | Out-Null
+
+          $install = Start-Process -FilePath $setup -ArgumentList @('/S') -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent upgrade failed: $($install.ExitCode)" }
+          $exe = Join-Path $installDir 'TelaDirector.exe'
+          if (-not (Test-Path $exe)) { throw "TelaDirector.exe missing after upgrade: $exe" }
+          if (Test-Path (Join-Path $installDir 'TelaDesktop.exe')) { throw 'Legacy TelaDesktop.exe was not removed' }
+          if (-not (Test-Path $sentinel)) { throw 'User data was lost during in-place upgrade' }
+          $installedVersion = (Get-ItemProperty -Path $registryPath -Name Version).Version
+          if ($installedVersion -ne '0.21.4') { throw "Unexpected installed version: $installedVersion" }
+
+          # The one-time migration may launch the app; stop only this test installation before uninstall.
+          Get-CimInstance Win32_Process |
+            Where-Object { $_.ExecutablePath -and $_.ExecutablePath.Equals($exe, [StringComparison]::OrdinalIgnoreCase) } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          $uninstaller = Join-Path $installDir 'Uninstall.exe'
+          if (-not (Test-Path $uninstaller)) { throw 'Uninstaller missing after install' }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S') -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "Silent uninstall failed: $($uninstall.ExitCode)" }
+          if (Test-Path $exe) { throw 'TelaDirector.exe remained after uninstall' }
+          if (-not (Test-Path $sentinel)) { throw 'Silent uninstall unexpectedly removed user data' }
+          if (Test-Path $registryPath) { throw 'Installer registry identity was not cleaned up' }
+          Write-Host 'Legacy in-place upgrade, silent install, and data-preserving silent uninstall passed.'
