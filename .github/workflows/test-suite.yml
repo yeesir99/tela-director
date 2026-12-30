@@ -167,7 +167,9 @@ jobs:
           $uninstaller = Join-Path $installDir 'Uninstall.exe'
           if (-not (Test-Path $uninstaller)) { throw 'Uninstaller missing after install' }
           Write-Host "Starting silent data-preserving uninstall from $uninstaller"
-          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S') -PassThru
+          # _?= pins $INSTDIR to the real install root and prevents NSIS from
+          # relocating the uninstaller to %TEMP% (which would make it delete the wrong tree).
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/S', "_?=$installDir") -PassThru
           if (-not $uninstall.WaitForExit(300000)) {
             Stop-Process -Id $uninstall.Id -Force -ErrorAction SilentlyContinue
             throw 'Silent uninstall exceeded the 5-minute timeout'
