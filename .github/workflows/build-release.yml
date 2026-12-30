@@ -28,9 +28,12 @@ jobs:
           $patchGz = Join-Path $tmp 'patch.gz'
           $patchFile = Join-Path $tmp 'upgrade.patch'
           $deltaFile = Join-Path $env:GITHUB_WORKSPACE 'release\upgrade-0.21.3.patch'
+          $deltaLf = Join-Path $tmp 'upgrade-0.21.3.patch'
           $combinedPatch = Join-Path $tmp 'TelaDesktop-0.21.3.patch'
           $upstreamTar = Join-Path $tmp 'upstream.tar.gz'
           $srcDir = Join-Path $tmp 'src'
+          $deltaText = [IO.File]::ReadAllText($deltaFile).Replace("`r`n","`n").Replace("`r","`n")
+          [IO.File]::WriteAllText($deltaLf, $deltaText, [Text.UTF8Encoding]::new($false))
           [IO.File]::WriteAllBytes($patchGz, [Convert]::FromBase64String($b64))
           $in = [IO.File]::OpenRead($patchGz)
           $gz = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress)
@@ -38,7 +41,7 @@ jobs:
           $gz.CopyTo($out); $out.Close(); $gz.Close(); $in.Close()
           $hash = (Get-FileHash $patchFile -Algorithm SHA256).Hash
           if ($hash -ne '8138332C323E6151FA5791393F58E7002C320ACD5FBA12DC781DA9ED74BA9471') { throw "base patch sha mismatch: $hash" }
-          $deltaHash = (Get-FileHash $deltaFile -Algorithm SHA256).Hash
+          $deltaHash = (Get-FileHash $deltaLf -Algorithm SHA256).Hash
           if ($deltaHash -ne 'E078D934A55CD1819967C08F4509439573F622AF08EFB455E6AC3E1E94CF957E') { throw "delta patch sha mismatch: $deltaHash" }
           Invoke-WebRequest -Uri 'https://codeload.github.com/mailzwj/TelaDesktop/tar.gz/2ada9f096734dc2971dba97350468b8804d777b5' -OutFile $upstreamTar
           New-Item -ItemType Directory $srcDir -Force | Out-Null
@@ -49,7 +52,7 @@ jobs:
           git -C $srcDir add -A
           git -C $srcDir commit -qm baseline
           git -C $srcDir apply --binary $patchFile
-          git -C $srcDir apply --binary $deltaFile
+          git -C $srcDir apply --binary $deltaLf
           $wsYaml = Join-Path $srcDir 'web\pnpm-workspace.yaml'
           if (Test-Path $wsYaml) {
             $wsText = Get-Content $wsYaml -Raw
