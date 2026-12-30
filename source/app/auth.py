@@ -470,7 +470,7 @@ ACCESS_PAGE_HTML = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Tela Desktop · 需要访问口令</title>
+<title>TelaDirector · 需要访问口令</title>
 <style>
 :root {
   color-scheme: dark;
