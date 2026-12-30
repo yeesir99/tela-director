@@ -87,11 +87,11 @@ jobs:
           TELADIRECTOR_RELEASE_DIR: ${{ runner.temp }}\TelaDirector-release
         run: |
           $ErrorActionPreference = 'Stop'
-          .\build.ps1 -Version 0.21.3 -KeepApp
+          .\build.ps1 -Version 0.21.4 -KeepApp
           if ($LASTEXITCODE -ne 0) { throw "build.ps1 exited with $LASTEXITCODE" }
 
           $exe = Join-Path $PWD 'dist\TelaDirector\TelaDirector.exe'
-          $setup = Join-Path $PWD 'dist\TelaDirector-Setup-0.21.3.exe'
+          $setup = Join-Path $PWD 'dist\TelaDirector-Setup-0.21.4.exe'
           if (-not (Test-Path $exe)) { throw "Missing executable: $exe" }
           if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
 
@@ -102,4 +102,4 @@ jobs:
 
           $config = Join-Path $PWD 'dist\TelaDirector\TelaDirector.exe.config'
           if (-not (Test-Path $config)) { throw "Missing TelaDirector.exe.config" }
-          Write-Host "Built TelaDirector.exe and TelaDirector-Setup-0.21.3.exe successfully."
+          Write-Host "Built TelaDirector.exe and TelaDirector-Setup-0.21.4.exe successfully."
