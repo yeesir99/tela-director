@@ -46,8 +46,14 @@ def coverage(line_norm: str, actual_norm: str) -> float:
     """
     if not line_norm:
         return 1.0
-    expected = ngrams(line_norm, 4)
-    observed = ngrams(actual_norm, 4)
+    # Preserve substring matching for very short utterances while still
+    # counting repeated characters and respecting their order.
+    if len(line_norm) < 4:
+        expected = list(line_norm)
+        observed = list(actual_norm)
+    else:
+        expected = ngrams(line_norm, 4)
+        observed = ngrams(actual_norm, 4)
     if not observed:
         return 0.0
 
