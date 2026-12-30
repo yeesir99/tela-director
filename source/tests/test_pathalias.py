@@ -249,6 +249,22 @@ def test_prune_only_drops_workspaces_of_unknown_jobs(tmp_path: Path) -> None:
     assert not dead.exists()
 
 
+@pytest.fixture
+def cp936_ansi(monkeypatch):
+    """Use a deterministic Chinese Windows ANSI code page on every runner."""
+    def probe(value: str) -> bool:
+        try:
+            value.encode("cp936")
+            return True
+        except UnicodeEncodeError:
+            return False
+
+    monkeypatch.setattr(pathalias, "_ansi_probe", probe)
+    pathalias._ansi_cache.clear()
+    yield
+    pathalias._ansi_cache.clear()
+
+
 # -- output-directory enumeration (Win32 1113) --------------------------
 # tela auto-increments a taken output name by *enumerating the directory* and
 # converting every entry to the ANSI code page. A sibling whose name the code
@@ -256,7 +272,7 @@ def test_prune_only_drops_workspaces_of_unknown_jobs(tmp_path: Path) -> None:
 # ``No mapping for the Unicode character exists in the target multi-byte code
 # page.`` (ERROR_NO_UNICODE_TRANSLATION). These tests pin the two conditions
 # that decide whether the alias layer has to step in.
-def test_ansi_representable_is_not_the_same_as_ascii() -> None:
+def test_ansi_representable_is_not_the_same_as_ascii(cp936_ansi) -> None:
     assert pathalias.ansi_representable("out.mp4")
     assert pathalias.ansi_representable("")
     # Chinese maps in a CP936 locale and must keep the ASCII fast path off.
@@ -268,7 +284,7 @@ def test_ansi_representable_is_not_the_same_as_ascii() -> None:
 
 
 def test_output_isolation_needs_both_a_taken_target_and_an_odd_sibling(
-    tmp_path: Path,
+    tmp_path: Path, cp936_ansi,
 ) -> None:
     out = tmp_path / "out"
     out.mkdir()
