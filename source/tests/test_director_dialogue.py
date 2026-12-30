@@ -15,6 +15,11 @@ def test_a_dialogue_cannot_be_assembled_from_two_feed_tags() -> None:
     assert rows[0]["status"] == "MISSING"
 
 
+def test_short_dialogue_can_match_inside_a_longer_feed_utterance() -> None:
+    rows = compare_lines(["好。"], ["好的，我明白了。"])
+    assert rows[0]["status"] == "PASS"
+
+
 def test_repeated_phrases_are_counted_by_occurrence_and_order() -> None:
     planned = normalize("你到底想要" * 4)
     actual = normalize("你到底想要")
