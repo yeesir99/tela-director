@@ -287,6 +287,16 @@ Function .onVerifyInstDir
   ${EndIf}
 FunctionEnd
 
+; Silent installs are used by the in-app updater. On the one-time rename,
+; the old updater may still try to relaunch TelaDesktop.exe after this installer
+; removes it, so launch the new executable from the installer itself.
+Function .onInstSuccess
+  IfSilent td_inst_success_silent td_inst_success_done
+td_inst_success_silent:
+  Exec '"$INSTDIR\${APP_EXE}"'
+td_inst_success_done:
+FunctionEnd
+
 ; ---------- 卸载 ----------
 Section "Uninstall"
   ; 结束新版本及两个历史命名版本的进程。
