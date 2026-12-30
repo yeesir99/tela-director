@@ -114,8 +114,8 @@ def _make_data(hwnd: int, title: str, body: str, *, error: bool) -> _NotifyIconD
     data.hWnd = hwnd
     data.uID = _ICON_ID
     data.hIcon = ctypes.windll.user32.LoadIconW(0, IDI_APPLICATION)
-    data.szTip = "Tela Desktop"
-    data.szInfoTitle = (title or "Tela Desktop")[:63]
+    data.szTip = "TelaDirector"
+    data.szInfoTitle = (title or "TelaDirector")[:63]
     data.szInfo = (body or "")[:255]
     data.dwInfoFlags = NIIF_ERROR if error else NIIF_INFO
     return data
