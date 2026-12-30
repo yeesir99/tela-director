@@ -957,7 +957,7 @@ copies（1–10），「清空」等于不挂载。Viggle Remake 可以直接用
 - 回滚引擎、或在故事板 / 长视频 / 配音 / 静图模式下打开旧草稿时，卡片会变成一条警告，
   点「关闭 SelfLift」即可清掉残留设置，不需要重置草稿。
 
-## 客户端自更新（Tela Desktop 本体）
+## 客户端自更新（TelaDirector 本体）
 
 这里的「更新」指应用自身的版本，和上面的 tela 引擎更新是两条独立通道。
 
@@ -967,7 +967,7 @@ copies（1–10），「清空」等于不挂载。Viggle Remake 可以直接用
   可看到发布说明、安装包大小与 SHA256，按钮「下载并安装」会下载 → 校验 → 自动重启安装。
 - 安装包下载到 `<数据目录>\updates\<版本>\`；下载完成前关闭弹窗不会自动安装，之后可从
   设置 → 关于重新点「立即重启并安装」。
-- 安装流程：应用退出 → 分离的 PowerShell 助手运行 `TelaDesktop-Setup-<版本>.exe /S`
+- 安装流程：应用退出 → 分离的 PowerShell 助手运行 `TelaDirector-Setup-<版本>.exe /S`
   （按用户安装，不需要管理员）→ 自动重新启动。草稿、队列、作品库、设置、引擎与模型都不受影响。
   助手按绝对路径查找 PowerShell（`TELA_POWERSHELL` 可显式指定）；系统里找不到任何 PowerShell
   时改用 `cmd.exe` 批处理助手（`apply-update.cmd`）完成同样的等待 → 安装 → 重启，不依赖 `PATH`。
@@ -976,9 +976,10 @@ copies（1–10），「清空」等于不挂载。Viggle Remake 可以直接用
 - **有任务正在渲染或排队时不允许安装**（`409 UPDATE_BUSY`），先完成或取消任务；
   引擎正在更新时同样会拒绝。
 - **源码运行与免安装目录版不执行自动安装**：没有注册表安装记录，安装包会落到
-  `%LOCALAPPDATA%\TelaDesktop` 而不是当前目录，弹出窗口会提示改用「发布页」手动下载。
-  正式安装版（注册表里有 `InstallDir`）支持一键更新：新装默认目录是
-  `%LOCALAPPDATA%\TelaDesktop`，老用户沿用原来的安装目录。
+  `%LOCALAPPDATA%\TelaDirector` 而不是当前目录，弹出窗口会提示改用「发布页」手动下载。
+  正式安装版（注册表里有 `InstallDir`）支持一键更新：新安装默认目录是
+  `%LOCALAPPDATA%\TelaDirector`；从 TelaDesktop 升级的老用户沿用注册表中的旧目录，
+  配置、任务、作品库和引擎数据均留在原位置，不会自动迁移。
 - 安装包未做 Authenticode 签名，SmartScreen 可能拦截；下载后仍建议核对弹窗里的 SHA256。
 - 下载更新不会影响正在进行的渲染；渲染期间检查更新是只读的 GitHub 调用。
 
@@ -1057,20 +1058,20 @@ copies（1–10），「清空」等于不挂载。Viggle Remake 可以直接用
 窗口版没有控制台，启动失败时按以下顺序排查：
 
 - 应用日志：`<数据目录>\logs\app-YYYY-MM-DD.log`（安装版数据目录即安装目录）。
-- 未捕获异常：`%TEMP%\TelaDesktop-crash.log`。
-- 以 `TelaDesktop.exe --no-window --dev` 运行可看到控制台输出；`--browser` 可绕过 WebView2。
+- 未捕获异常：`%TEMP%\TelaDirector-crash.log`。
+- 以 `TelaDirector.exe --no-window --dev` 运行可看到控制台输出；`--browser` 可绕过 WebView2。
 - 若提示 WebView2 不可用，安装 WebView2 Runtime 或使用 `--browser` 模式。
 - 若弹出「WebView2 窗口创建失败，已改用默认浏览器打开」，且日志里有
-  `Failed to resolve Python.Runtime.Loader.Initialize`：先确认 `TelaDesktop.exe.config`
-  与 `TelaDesktop.exe` 在同一目录（当前构建已自动附带）。仍失败时把整个免安装目录
-  移到本地磁盘（如 `C:\TelaDesktop`）再试，或改用安装版——.NET Framework 会把某些
+  `Failed to resolve Python.Runtime.Loader.Initialize`：先确认 `TelaDirector.exe.config`
+  与 `TelaDirector.exe` 在同一目录（当前构建已自动附带）。仍失败时把整个免安装目录
+  移到本地磁盘（如 `C:\TelaDirector`）再试，或改用安装版——.NET Framework 会把某些
   路径上的程序集判为远程加载并拒绝解析。
 
 ## 局域网访问
 
 默认只监听回环地址，只有本机能用。要让另一台电脑在同一内网用浏览器打开同一套界面：
 
-1. 绑定到内网网卡：`TelaDesktop.exe --no-window --host 0.0.0.0 --port 8800`
+1. 绑定到内网网卡：`TelaDirector.exe --no-window --host 0.0.0.0 --port 8800`
    （端口请固定，`--port 0` 自动选端口对远端没有意义；也可用 `TELA_BIND` 指定）。
    `--host` 只接受 IPv4；IPv6 地址（`::1`、`fe80::1` 等）会被明确拒绝并给提示，而不是启动到一半失败。
    **`--host` 只能和 `--no-window` 或 `--browser` 一起用**：窗口模式始终加载
@@ -1089,7 +1090,7 @@ copies（1–10），「清空」等于不挂载。Viggle Remake 可以直接用
    未登记的来源返回 `403 CSRF_ORIGIN`，`detail` 会告诉你该用哪个地址。
 3. 只对可信网段放行端口，例如：
    ```
-   netsh advfirewall firewall add rule name="TelaDesktop Web 8800" dir=in action=allow protocol=TCP localport=8800 remoteip=192.168.1.0/24 profile=any
+   netsh advfirewall firewall add rule name="TelaDirector Web 8800" dir=in action=allow protocol=TCP localport=8800 remoteip=192.168.1.0/24 profile=any
    ```
 
 **安全前提**：该模式只适合可信内网。
