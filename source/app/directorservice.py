@@ -857,83 +857,98 @@ class DirectorService:
                     self.runner.cancel(job_id)
                 except Exception:  # noqa: BLE001
                     log.warning("could not cancel director job %s", job_id, exc_info=True)
-        if active:
-            return self.store.load(project_id)
+            if active:
+                return self.store.load(project_id)
 
-        def mark_stopped(project: dict[str, Any]) -> dict[str, Any]:
-            project.setdefault("stages", {})["render"] = "done"
-            for shot in project.get("shots") or []:
-                if str(shot.get("status") or "") in {"queued", "rendering"}:
-                    shot["status"] = "interrupted"
-            return project
+            def mark_stopped(project: dict[str, Any]) -> dict[str, Any]:
+                project.setdefault("stages", {})["render"] = "done"
+                for shot in project.get("shots") or []:
+                    if str(shot.get("status") or "") in {"queued", "rendering"}:
+                        shot["status"] = "interrupted"
+                return project
 
-        return self.store.update(project_id, mark_stopped)
+            return self.store.update(project_id, mark_stopped)
 
     def reset_render(self, project_id: str) -> dict[str, Any]:
         with self._lock:
             if self._thread and self._thread.is_alive():
                 raise DirectorError("正在生成，暂不能重置", "DIRECTOR_BUSY")
 
-        def reset(project: dict[str, Any]) -> dict[str, Any]:
-            for shot in project.get("shots") or []:
-                if isinstance(shot, dict):
-                    shot["status"] = "pending"
-                    shot["jobId"] = ""
-                    shot["rawPath"] = ""
-                    shot["videoPath"] = ""
-                    shot["error"] = ""
-            project["final"] = {"status": "", "path": "", "concatPath": ""}
-            project.setdefault("stages", {})["render"] = "idle"
-            render = dict(project.get("render") or {})
-            render["locked"] = False
-            project["render"] = normalize_render(render)
-            return project
+            def reset(project: dict[str, Any]) -> dict[str, Any]:
+                for shot in project.get("shots") or []:
+                    if isinstance(shot, dict):
+                        shot["status"] = "pending"
+                        shot["jobId"] = ""
+                        shot["rawPath"] = ""
+                        shot["videoPath"] = ""
+                        shot["error"] = ""
+                project["final"] = {"status": "", "path": "", "concatPath": ""}
+                project.setdefault("stages", {})["render"] = "idle"
+                render = dict(project.get("render") or {})
+                render["locked"] = False
+                project["render"] = normalize_render(render)
+                return project
 
-        return self.store.update(project_id, reset)
+            return self.store.update(project_id, reset)
 
     def regenerate_shot(self, project_id: str, index: int) -> dict[str, Any]:
-        def reset_shot(project: dict[str, Any]) -> dict[str, Any]:
-            target = next(
-                (s for s in project.get("shots") or [] if isinstance(s, dict) and int(s.get("index") or 0) == index),
-                None,
-            )
-            if target is None:
-                raise DirectorError(f"分镜段 {index} 不存在", "DIRECTOR_SHOT_NOT_FOUND")
-            target["status"] = "pending"
-            target["jobId"] = ""
-            target["rawPath"] = ""
-            target["videoPath"] = ""
-            target["error"] = ""
-            target["attempts"] = 0
-            return project
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                raise DirectorError("正在生成，暂不能重置", "DIRECTOR_BUSY")
 
-        self.store.update(project_id, reset_shot)
-        return self.start_render(project_id)
+            def reset_shot(project: dict[str, Any]) -> dict[str, Any]:
+                target = next(
+                    (s for s in project.get("shots") or [] if isinstance(s, dict) and int(s.get("index") or 0) == index),
+                    None,
+                )
+                if target is None:
+                    raise DirectorError(f"分镜段 {index} 不存在", "DIRECTOR_SHOT_NOT_FOUND")
+                target["status"] = "pending"
+                target["jobId"] = ""
+                target["rawPath"] = ""
+                target["videoPath"] = ""
+                target["error"] = ""
+                target["attempts"] = 0
+                return project
+
+            self.store.update(project_id, reset_shot)
+            return self.start_render(project_id)
 
     # -- feed export ----------------------------------------------------
     def export_feed(self, project_id: str) -> dict[str, Any]:
-        project = self.store.load(project_id)
-        if str((project.get("stages") or {}).get("compile") or "") not in {"confirmed", "done"}:
-            raise DirectorError("请先确认提示词阶段", "DIRECTOR_SHOTS_NOT_CONFIRMED")
-        result = director_lint.lint_project(project, self._settings_section())
-        if result["fails"]:
-            first = result["fails"][0]
-            raise DirectorError(f"[{first.get('code')}] {first.get('message')}", "DIRECTOR_LINT_FAILED")
-        shots = [s for s in project.get("shots") or [] if isinstance(s, dict)]
-        if any(not str((s.get("prompt") or {}).get("text") or "").strip() for s in shots):
-            raise DirectorError("有分镜段提示词为空", "DIRECTOR_SHOT_PROMPT_EMPTY")
-        files = director_prompt.format_feed_package(project)
-        feed_dir = self.store.output_media_dir(project_id, "feed")
-        for name, text in files:
-            (feed_dir / name).write_text(text, encoding="utf-8", newline="\n")
-        project["feed"] = {
-            "status": "done",
-            "dir": str(feed_dir),
-            "files": [{"name": name} for name, _text in files],
-        }
-        self.store.save(project)
+        exported: dict[str, Any] = {}
+
+        def prepare_export(project: dict[str, Any]) -> dict[str, Any]:
+            # Validate, render and record the package against the same locked
+            # project revision; otherwise a concurrent PATCH could make the
+            # exported files stale while the metadata update overwrites newer data.
+            if str((project.get("stages") or {}).get("compile") or "") not in {"confirmed", "done"}:
+                raise DirectorError("请先确认提示词阶段", "DIRECTOR_SHOTS_NOT_CONFIRMED")
+            result = director_lint.lint_project(project, self._settings_section())
+            if result["fails"]:
+                first = result["fails"][0]
+                raise DirectorError(f"[{first.get('code')}] {first.get('message')}", "DIRECTOR_LINT_FAILED")
+            shots = [s for s in project.get("shots") or [] if isinstance(s, dict)]
+            if any(not str((s.get("prompt") or {}).get("text") or "").strip() for s in shots):
+                raise DirectorError("有分镜段提示词为空", "DIRECTOR_SHOT_PROMPT_EMPTY")
+            files = director_prompt.format_feed_package(project)
+            feed_dir = self.store.output_media_dir(project_id, "feed")
+            for name, text in files:
+                (feed_dir / name).write_text(text, encoding="utf-8", newline="\\n")
+            project["feed"] = {
+                "status": "done",
+                "dir": str(feed_dir),
+                "files": [{"name": name} for name, _text in files],
+            }
+            exported["files"] = files
+            exported["dir"] = str(feed_dir)
+            return project
+
+        self.store.update(project_id, prepare_export)
         self._emit(project_id, "compile", "done", message="投喂包已导出")
-        return {"files": [{"name": name} for name, _text in files], "dir": str(feed_dir)}
+        files = exported["files"]
+        feed_dir = exported["dir"]
+        return {"files": [{"name": name} for name, _text in files], "dir": feed_dir}
 
     # -- helpers --------------------------------------------------------
     def _render_busy(self) -> bool:
