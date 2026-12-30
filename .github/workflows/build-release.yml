@@ -56,7 +56,7 @@ jobs:
             if ($wsText -notmatch '(?m)^packages:') { Add-Content $wsYaml "`npackages:`n  - '.'" -Encoding ascii }
           }
           & git -C $srcDir diff --binary | Set-Content -Path $combinedPatch -Encoding ascii
-          Remove-Item (Join-Path $srcDir '.git') -Recurse -Force
+          Move-Item -LiteralPath (Join-Path $srcDir '.git') -Destination (Join-Path $tmp 'src-git') -Force
           if (Test-Path source) { Remove-Item source -Recurse -Force }
           New-Item -ItemType Directory source | Out-Null
           Copy-Item (Join-Path $srcDir '*') source -Recurse -Force
