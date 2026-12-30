@@ -184,9 +184,26 @@ jobs:
             Stop-Process -Id $uninstall.Id -Force -ErrorAction SilentlyContinue
             throw 'Silent uninstall exceeded the 5-minute timeout'
           }
-          Write-Host "Silent uninstaller exited with code $($uninstall.ExitCode)"
+          Write-Host "Silent uninstaller launcher exited with code $($uninstall.ExitCode)"
           if ($uninstall.ExitCode -ne 0) { throw "Silent uninstall failed: $($uninstall.ExitCode)" }
+
+          # Without _?= NSIS runs a temporary copy; the launcher may return before
+          # that copy finishes. Wait for all installed-program artifacts/keys to clear.
+          $cleanupDeadline = [DateTime]::UtcNow.AddSeconds(30)
+          do {
+            $exeExists = Test-Path $exe
+            $uninstallerExists = Test-Path $uninstaller
+            $appRegistryExists = Test-Path $registryPath
+            $uninstallRegistryExists = Test-Path $uninstallKey
+            if (-not $exeExists -and -not $uninstallerExists -and -not $appRegistryExists -and -not $uninstallRegistryExists) {
+              break
+            }
+            Start-Sleep -Milliseconds 250
+          } while ([DateTime]::UtcNow -lt $cleanupDeadline)
+          Write-Host "Uninstall post-state: app=$((Test-Path $exe)) uninstaller=$((Test-Path $uninstaller)) appRegistry=$((Test-Path $registryPath)) uninstallRegistry=$((Test-Path $uninstallKey)) userData=$((Test-Path $sentinel))"
           if (Test-Path $exe) { throw 'TelaDirector.exe remained after uninstall' }
+          if (Test-Path $uninstaller) { throw 'Uninstall.exe remained after uninstall' }
           if (-not (Test-Path $sentinel)) { throw 'Silent uninstall unexpectedly removed user data' }
           if (Test-Path $registryPath) { throw 'Installer registry identity was not cleaned up' }
+          if (Test-Path $uninstallKey) { throw 'Uninstall registry entry was not cleaned up' }
           Write-Host 'Legacy in-place upgrade, silent install, and data-preserving silent uninstall passed.'
