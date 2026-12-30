@@ -38,6 +38,8 @@ def test_installer_migrates_old_name_without_changing_registry_identity() -> Non
     assert 'Exec \'"$INSTDIR\\${APP_EXE}"\'' in installer
     assert 'StrCmp $PreviousAppInstalled "1" 0 td_inst_success_done' in installer
     assert 'IfFileExists "$INSTDIR\\${PREVIOUS_APP_EXE}" td_previous_app_found' in installer
+    assert '"$INSTDIR\\Uninstall.exe" _?=$INSTDIR' in installer
+    assert '"$INSTDIR\\Uninstall.exe" /S _?=$INSTDIR' in installer
 
 
 def test_build_script_outputs_tela_director_but_cleans_previous_dist() -> None:
