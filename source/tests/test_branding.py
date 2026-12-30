@@ -34,6 +34,8 @@ def test_installer_migrates_old_name_without_changing_registry_identity() -> Non
     assert '!define PREVIOUS_APP_EXE  "TelaDesktop.exe"' in installer
     assert 'InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"' in installer
     assert 'OutFile "..\\dist\\TelaDirector-Setup-${APP_VERSION}.exe"' in installer
+    assert "Function .onInstSuccess" in installer
+    assert 'Exec \'"$INSTDIR\\${APP_EXE}"\'' in installer
 
 
 def test_build_script_outputs_tela_director_but_cleans_previous_dist() -> None:
