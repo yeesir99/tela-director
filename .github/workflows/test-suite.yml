@@ -70,4 +70,6 @@ jobs:
 
       - name: Run the 41 H3 lint regression fixtures
         working-directory: source/resources/skills/forest-laoli-h3/scripts/tests
+        env:
+          PYTHONIOENCODING: utf-8
         run: python run_tests.py
