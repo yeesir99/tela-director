@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event, Thread
 
 import pytest
 
@@ -131,3 +133,47 @@ def test_normalize_render_defaults_and_clamps() -> None:
     assert render["selfLift"]["scale"] == 2.0
     with pytest.raises(DirectorError):
         normalize_render({"megapixels": 4.0})
+
+
+def test_store_update_serializes_concurrent_mutations(tmp_path: Path) -> None:
+    store = DirectorStore(tmp_path / "director")
+    project = store.create(**_project())
+    store.update(project["id"], lambda current: {**current, "counter": 0})
+
+    def increment_many(_worker: int) -> None:
+        for _ in range(25):
+            def increment(current: dict) -> dict:
+                current["counter"] = int(current.get("counter") or 0) + 1
+                return current
+
+            store.update(project["id"], increment)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(increment_many, range(8)))
+
+    assert store.load(project["id"])["counter"] == 200
+
+
+def test_store_list_uses_the_same_lock_as_project_writes(tmp_path: Path) -> None:
+    store = DirectorStore(tmp_path / "director")
+    store.create(**_project())
+    started = Event()
+    finished = Event()
+
+    def list_projects() -> None:
+        started.set()
+        store.list()
+        finished.set()
+
+    store._lock.acquire()
+    worker = Thread(target=list_projects, daemon=True)
+    worker.start()
+    try:
+        assert started.wait(1)
+        assert not finished.wait(0.05)
+    finally:
+        store._lock.release()
+
+    assert finished.wait(2)
+    worker.join(timeout=2)
+    assert not worker.is_alive()
