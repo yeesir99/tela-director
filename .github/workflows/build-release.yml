@@ -70,7 +70,7 @@ jobs:
           python -m pip install -r (Join-Path $src 'requirements.txt')
           if (Test-Path (Join-Path $src 'requirements-dev.txt')) { python -m pip install -r (Join-Path $src 'requirements-dev.txt') }
           python -m pip install pyinstaller
-          npm install -g pnpm@9
+          npm install -g pnpm@10.34.10
           choco install nsis -y --no-progress
 
       - name: Build 0.21.2 installer
