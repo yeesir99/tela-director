@@ -24,30 +24,34 @@ jobs:
           $tmp = Join-Path $env:RUNNER_TEMP 'tela-build'
           New-Item -ItemType Directory $tmp -Force | Out-Null
           $parts = Get-ChildItem release/patch.part*.b64 | Sort-Object Name
-          $b64 = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw) -replace '\\s','' }) -join ''
-          [IO.File]::WriteAllBytes("$tmp\\patch.gz", [Convert]::FromBase64String($b64))
-          $in = [IO.File]::OpenRead("$tmp\\patch.gz")
+          $b64 = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw) -replace '\s','' }) -join ''
+          $patchGz = Join-Path $tmp 'patch.gz'
+          $patchFile = Join-Path $tmp 'upgrade.patch'
+          $upstreamTar = Join-Path $tmp 'upstream.tar.gz'
+          $srcDir = Join-Path $tmp 'src'
+          [IO.File]::WriteAllBytes($patchGz, [Convert]::FromBase64String($b64))
+          $in = [IO.File]::OpenRead($patchGz)
           $gz = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress)
-          $out = [IO.File]::Create("$tmp\\upgrade.patch")
+          $out = [IO.File]::Create($patchFile)
           $gz.CopyTo($out); $out.Close(); $gz.Close(); $in.Close()
-          $hash = (Get-FileHash "$tmp\\upgrade.patch" -Algorithm SHA256).Hash
+          $hash = (Get-FileHash $patchFile -Algorithm SHA256).Hash
           if ($hash -ne '8138332C323E6151FA5791393F58E7002C320ACD5FBA12DC781DA9ED74BA9471') { throw "patch sha mismatch: $hash" }
-          Invoke-WebRequest -Uri 'https://codeload.github.com/mailzwj/TelaDesktop/tar.gz/2ada9f096734dc2971dba97350468b8804d777b5' -OutFile "$tmp\\upstream.tar.gz"
-          New-Item -ItemType Directory "$tmp\\src" -Force | Out-Null
-          tar -xzf "$tmp\\upstream.tar.gz" -C "$tmp\\src" --strip-components=1
-          Push-Location "$tmp\\src"
-          git apply --binary "$tmp\\upgrade.patch"
+          Invoke-WebRequest -Uri 'https://codeload.github.com/mailzwj/TelaDesktop/tar.gz/2ada9f096734dc2971dba97350468b8804d777b5' -OutFile $upstreamTar
+          New-Item -ItemType Directory $srcDir -Force | Out-Null
+          tar -xzf $upstreamTar -C $srcDir --strip-components=1
+          Push-Location $srcDir
+          git apply --binary $patchFile
           Pop-Location
           if (Test-Path source) { Remove-Item source -Recurse -Force }
           New-Item -ItemType Directory source | Out-Null
-          Copy-Item "$tmp\\src\\*" source -Recurse -Force
+          Copy-Item (Join-Path $srcDir '*') source -Recurse -Force
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add source
           git commit -m 'chore: publish TelaDesktop 0.21.2 source snapshot' || Write-Host 'source unchanged'
           git push
-          "TELA_SRC=$tmp\\src" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "TELA_PATCH=$tmp\\upgrade.patch" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TELA_SRC=$srcDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TELA_PATCH=$patchFile" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - uses: actions/setup-python@v5
         with:
@@ -62,8 +66,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           python -m pip install --upgrade pip
-          python -m pip install -r "$env:TELA_SRC\\requirements.txt"
-          if (Test-Path "$env:TELA_SRC\\requirements-dev.txt") { python -m pip install -r "$env:TELA_SRC\\requirements-dev.txt" }
+          $src = $env:TELA_SRC
+          python -m pip install -r (Join-Path $src 'requirements.txt')
+          if (Test-Path (Join-Path $src 'requirements-dev.txt')) { python -m pip install -r (Join-Path $src 'requirements-dev.txt') }
           python -m pip install pyinstaller
           npm install -g pnpm@9
           choco install nsis -y --no-progress
@@ -71,26 +76,31 @@ jobs:
       - name: Build 0.21.2 installer
         shell: pwsh
         env:
-          TELASTUDIO_RELEASE_DIR: ${{ github.workspace }}\\release-out
+          TELASTUDIO_RELEASE_DIR: ${{ github.workspace }}\release-out
         run: |
+          $src = $env:TELA_SRC
+          $log = Join-Path $env:GITHUB_WORKSPACE 'build-log.txt'
           New-Item -ItemType Directory $env:TELASTUDIO_RELEASE_DIR -Force | Out-Null
-          Set-Location $env:TELA_SRC
+          Set-Location $src
           try {
-            .\build.ps1 -Version 0.21.2 -KeepApp 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\\build-log.txt"
+            & (Join-Path $src 'build.ps1') -Version 0.21.2 -KeepApp 2>&1 | Tee-Object -FilePath $log
             if ($LASTEXITCODE -ne 0) { throw "build.ps1 exit code $LASTEXITCODE" }
           } catch {
-            $_ | Out-String | Add-Content "$env:GITHUB_WORKSPACE\\build-log.txt"
+            $_ | Out-String | Add-Content $log
             throw
           }
-          Copy-Item "$env:TELA_SRC\\dist\\TelaDesktop-Setup-0.21.2.exe" $env:TELASTUDIO_RELEASE_DIR -Force
-          Compress-Archive -Path "$env:TELA_SRC\\*" -DestinationPath "$env:GITHUB_WORKSPACE\\release-out\\TelaDesktop-0.21.2-source.zip" -Force
-          Copy-Item $env:TELA_PATCH "$env:GITHUB_WORKSPACE\\release-out\\TelaDesktop-0.21.2.patch" -Force
+          $setup = Join-Path $src 'dist\TelaDesktop-Setup-0.21.2.exe'
+          Copy-Item $setup $env:TELASTUDIO_RELEASE_DIR -Force
+          $zip = Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDesktop-0.21.2-source.zip'
+          Compress-Archive -Path (Join-Path $src '*') -DestinationPath $zip -Force
+          Copy-Item $env:TELA_PATCH (Join-Path $env:TELASTUDIO_RELEASE_DIR 'TelaDesktop-0.21.2.patch') -Force
 
       - name: Save build log on failure
         if: failure()
         shell: pwsh
         run: |
-          if (Test-Path "$env:TELA_SRC\\build\\web-build.log") { Copy-Item "$env:TELA_SRC\\build\\web-build.log" "$env:GITHUB_WORKSPACE\\web-build.log" -Force }
+          $webLog = Join-Path $env:TELA_SRC 'build\web-build.log'
+          if (Test-Path $webLog) { Copy-Item $webLog (Join-Path $env:GITHUB_WORKSPACE 'web-build.log') -Force }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add build-log.txt web-build.log 2>$null
@@ -104,10 +114,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $out = "$env:GITHUB_WORKSPACE\\release-out"
+          $out = $env:TELASTUDIO_RELEASE_DIR
+          $setup = Join-Path $out 'TelaDesktop-Setup-0.21.2.exe'
+          $zip = Join-Path $out 'TelaDesktop-0.21.2-source.zip'
+          $patch = Join-Path $out 'TelaDesktop-0.21.2.patch'
           gh release view v0.21.2 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload v0.21.2 "$out\\TelaDesktop-Setup-0.21.2.exe" "$out\\TelaDesktop-0.21.2-source.zip" "$out\\TelaDesktop-0.21.2.patch" --clobber
+            gh release upload v0.21.2 $setup $zip $patch --clobber
           } else {
-            gh release create v0.21.2 "$out\\TelaDesktop-Setup-0.21.2.exe" "$out\\TelaDesktop-0.21.2-source.zip" "$out\\TelaDesktop-0.21.2.patch" --title 'TelaDesktop 0.21.2 · H3 导演台完整版' --notes-file release/notes-0.21.2.md
+            gh release create v0.21.2 $setup $zip $patch --title 'TelaDesktop 0.21.2 · H3 导演台完整版' --notes-file release/notes-0.21.2.md
           }
